@@ -1,0 +1,20 @@
+{
+  "name": "thesis-strike",
+  "version": "1.0.0",
+  "description": "",
+  "scripts": {
+    "start": "node server.js",
+    "build-map": "node --max-old-space-size=8000 tools/build-map.mjs"
+  },
+  "keywords": [],
+  "author": "",
+  "license": "ISC",
+  "dependencies": {
+    "compression": "^1.8.2",
+    "express": "^5.3.0",
+    "three": "^0.187.0",
+    "three-mesh-bvh": "^0.10.1",
+    "ws": "^8.23.3"
+  },
+  "type": "module"
+}
