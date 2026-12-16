@@ -1,11 +1,13 @@
 // Thesis Strike: browser client.
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { MeshBVH, acceleratedRaycast } from 'three-mesh-bvh';
 import { GAME, PLAYER, WEAPONS, SHOP, MAP, inSite } from '/shared/config.js';
 import * as SFX from './audio.js';
-import { createSoldier, setSoldierGun, animateSoldier, gunMesh, createCrate, createSiteMarker, createBomb, makeLabel } from './models.js';
+import { createSoldier, setSoldierGun, animateSoldier, gunMesh, createSiteMarker, createBomb, makeLabel } from './models.js';
+import { texturedMaterial } from './textures.js';
 
 THREE.Mesh.prototype.raycast = acceleratedRaycast;
 const $ = id => document.getElementById(id);
@@ -38,28 +40,28 @@ $('room').value = urlRoom || localStorage.getItem('room') || '';
 // ---------------------------------------------------------------- renderer / scene
 const canvas = $('c');
 const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
-renderer.setPixelRatio(Math.min(devicePixelRatio, 1.5));
+renderer.setPixelRatio(Math.min(devicePixelRatio, 1.25));
 renderer.setSize(innerWidth, innerHeight);
 renderer.outputColorSpace = THREE.SRGBColorSpace;
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
-renderer.toneMappingExposure = 1.05;
+renderer.toneMappingExposure = 0.95;
 renderer.shadowMap.enabled = settings.shadows;
 renderer.shadowMap.type = THREE.PCFShadowMap;
 renderer.autoClear = false;
 
 const scene = new THREE.Scene();
-const SKY = 0xa9c9e6;
+const SKY = 0x9fb8d2;
 scene.background = new THREE.Color(SKY);
 scene.fog = new THREE.Fog(SKY, 90, 420);
 const camera = new THREE.PerspectiveCamera(80, innerWidth / innerHeight, 0.05, 1500);
 camera.rotation.order = 'YXZ';
 scene.add(camera);
 
-const hemi = new THREE.HemisphereLight(0xe8f2ff, 0x5d5440, 1.25); scene.add(hemi);
+const hemi = new THREE.HemisphereLight(0xdce8f5, 0x5a5448, 1.0); scene.add(hemi);
 const sun = new THREE.DirectionalLight(0xfff1dc, 2.4);
 sun.position.set(-40, 80, 30); sun.target.position.set(-20, 0, -8);
 sun.castShadow = settings.shadows;
-sun.shadow.mapSize.set(4096, 4096);
+sun.shadow.mapSize.set(2048, 2048);
 Object.assign(sun.shadow.camera, { left: -75, right: 75, top: 75, bottom: -75, near: 10, far: 220 });
 sun.shadow.bias = -0.0004; sun.shadow.normalBias = 0.04;
 scene.add(sun, sun.target);
@@ -70,6 +72,11 @@ const viewCam = new THREE.PerspectiveCamera(68, innerWidth / innerHeight, 0.01, 
 viewScene.add(new THREE.HemisphereLight(0xffffff, 0x444444, 1.8));
 const vlight = new THREE.DirectionalLight(0xffffff, 1.5); vlight.position.set(1, 2, 1); viewScene.add(vlight);
 const viewRoot = new THREE.Group(); viewScene.add(viewRoot);
+{ // reflections so metal parts read as metal
+  const pm = new THREE.PMREMGenerator(renderer);
+  const env = pm.fromScene(new RoomEnvironment(), 0.04).texture;
+  viewScene.environment = env; scene.environment = env; scene.environmentIntensity = 0.6;
+}
 const flashLight = new THREE.PointLight(0xffc070, 0, 8); scene.add(flashLight);
 const muzzleFlash = new THREE.Mesh(new THREE.SphereGeometry(0.05, 8, 8), new THREE.MeshBasicMaterial({ color: 0xffd080, transparent: true, opacity: 0.95 }));
 muzzleFlash.scale.set(1, 1, 2.5); muzzleFlash.visible = false; viewScene.add(muzzleFlash);
@@ -122,8 +129,8 @@ async function loadMap() {
   const all = [], opaque = [];
   map.traverse(o => {
     if (!o.isMesh) return;
-    o.material.side = THREE.DoubleSide;
-    if (o.material.transparent) { o.material.depthWrite = false; o.renderOrder = 2; }
+    o.material = texturedMaterial(o.material);
+    if (o.material.transparent) { o.renderOrder = 2; }
     else { o.castShadow = true; o.receiveShadow = true; }
     const g = geoOf(o); all.push(g); if (!o.material.transparent) opaque.push(g);
   });
@@ -131,13 +138,7 @@ async function loadMap() {
   const mapCol = bvhMesh(all); colliders.push(mapCol);
   shootables.push(bvhMesh(opaque));
 
-  // crates (sit on whatever floor is below)
   const crateGeos = [];
-  for (const [x, z, sx, sy, sz, ry, y0] of MAP.crates) {
-    const base = groundY(x, z) + (y0 || 0);
-    const m = createCrate(sx, sy, sz); m.position.set(x, base + sy / 2, z); m.rotation.y = ry;
-    scene.add(m); m.updateMatrixWorld(); crateGeos.push(geoOf(m));
-  }
   // boundary barriers (visual cue; movement is clamped)
   const b = MAP.bounds, barMat = new THREE.MeshStandardMaterial({ color: 0xb8b2a6, roughness: 0.95 });
   const stripe = new THREE.MeshBasicMaterial({ color: 0xd04a2a });
@@ -152,7 +153,7 @@ async function loadMap() {
   const props = bvhMesh(crateGeos); colliders.push(props); shootables.push(props);
 
   for (const [k, s] of Object.entries(MAP.sites)) {
-    const y = groundY(s.x, s.z);
+    const y = groundY(s.x, s.z, s.y + 2.5);
     const m = createSiteMarker(k, s.r); m.position.set(s.x, y + 0.03, s.z); scene.add(m);
     sitePos[k] = new V3(s.x, y, s.z);
   }
@@ -189,7 +190,7 @@ const me = {
   weapon: 'knife', lastWeapon: 'pistol', ammo: {}, reloadEnd: 0, deployEnd: 0, nextFire: 0, shotsFired: 0, lastShot: 0,
   recoil: 0, recoilYaw: 0, scoped: 0, bomb: false, action: null, actionStart: 0, stepAcc: 0, wasOnGround: true,
 };
-window.__game = { me, get remotes() { return remotes; }, get phase() { return game.phase; }, get game() { return game; }, fire() { fireQueued = true; }, key(code, down) { keys[code] = down; if (code === 'KeyE') down ? startAction() : stopAction(); } };
+window.__game = { me, get remotes() { return remotes; }, get phase() { return game.phase; }, get game() { return game; }, fire() { fireQueued = true; }, equip(id) { equipId(id); }, key(code, down) { keys[code] = down; if (code === 'KeyE') down ? startAction() : stopAction(); } };
 
 const keys = {};
 let pointerLocked = false, chatOpen = false, buyOpen = false, menuOpen = true, fireHeld = false, fireQueued = false;
@@ -320,16 +321,41 @@ function toggleScope() {
   me.scoped = (me.scoped + 1) % 3;
 }
 
-const viewModel = { gun: null, kick: 0, bob: 0, swayX: 0, swayY: 0 };
+const viewModel = { gun: null, kick: 0, bob: 0, pose: null };
+// where each weapon sits in front of the camera: [x, y, z] and rotation [x, y, z]
+const VM_POSE = {
+  knife: { p: [0.17, -0.19, -0.36], r: [0.12, 0.08, -0.15] },
+  pistol: { p: [0.14, -0.15, -0.38], r: [0, 0.02, 0] },
+  deagle: { p: [0.14, -0.16, -0.39], r: [0, 0.02, 0] },
+  smg: { p: [0.14, -0.16, -0.32], r: [0, 0.03, 0] },
+  shotgun: { p: [0.15, -0.165, -0.28], r: [0, 0.03, 0] },
+  rifle: { p: [0.15, -0.165, -0.3], r: [0, 0.03, 0] },
+  sniper: { p: [0.15, -0.17, -0.28], r: [0, 0.03, 0] },
+};
+function limb(g, from, to, size, color) {
+  const a = new V3(...from), b = new V3(...to), len = a.distanceTo(b);
+  const m = new THREE.Mesh(new THREE.BoxGeometry(size, size, len), new THREE.MeshStandardMaterial({ color, roughness: 0.9 }));
+  m.position.copy(a).add(b).multiplyScalar(0.5); m.lookAt(b); g.add(m); return m;
+}
 function buildViewModel() {
   if (viewModel.gun) viewRoot.remove(viewModel.gun);
   const g = new THREE.Group();
   const gun = gunMesh(me.weapon, true); g.add(gun);
-  const sleeve = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.08, 0.35), new THREE.MeshStandardMaterial({ color: me.team === 'CT' ? 0x2f4a6d : 0x9a7b4f }));
-  sleeve.position.set(0.02, -0.08, 0.25); g.add(sleeve);
-  const hand = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.07, 0.09), new THREE.MeshStandardMaterial({ color: 0x2a2a2a })); hand.position.set(0, -0.06, 0.04); g.add(hand);
-  g.position.set(0.2, -0.2, -0.38); g.scale.setScalar(0.62);
+  const sleeve = me.team === 'CT' ? 0x2f4a6d : 0x9a7b4f, glove = 0x2a2723;
+  // right hand wraps the grip, forearm runs back to the lower right of the screen
+  const grip = me.weapon === 'knife' ? [0, 0, 0] : [0, -0.035, 0.02];
+  const hand = new THREE.Mesh(new THREE.BoxGeometry(0.04, 0.05, 0.065), new THREE.MeshStandardMaterial({ color: glove, roughness: 0.9 }));
+  hand.position.set(...grip); g.add(hand);
+  limb(g, [grip[0] + 0.01, grip[1] - 0.02, grip[2] + 0.03], [0.07, -0.2, 0.3], 0.05, sleeve);
+  // left hand supports two-handed weapons
+  const fore = { smg: [0, -0.04, -0.2], shotgun: [0, 0.005, -0.3], rifle: [0, 0.01, -0.33], sniper: [0, -0.01, -0.25], pistol: [-0.005, -0.04, 0.0], deagle: [-0.005, -0.04, 0.0] }[me.weapon];
+  if (fore) {
+    const lh = new THREE.Mesh(new THREE.BoxGeometry(0.04, 0.045, 0.07), new THREE.MeshStandardMaterial({ color: glove, roughness: 0.9 }));
+    lh.position.set(fore[0] - 0.02, fore[1] - 0.02, fore[2]); g.add(lh);
+    limb(g, [fore[0] - 0.03, fore[1] - 0.04, fore[2] + 0.03], [-0.2, -0.24, 0.2], 0.05, sleeve);
+  }
   viewRoot.add(g); viewModel.gun = g; viewModel.muzzle = gun.getObjectByName('muzzle');
+  viewModel.pose = VM_POSE[me.weapon] || VM_POSE.pistol;
 }
 
 // effects pools
@@ -453,7 +479,7 @@ function viewMuzzleWorld() {
 }
 
 // ---------------------------------------------------------------- plant / defuse
-function canPlant() { return me.alive && me.bomb && game.phase === 'live' && me.onGround && inSite(me.pos.x, me.pos.z) && me.pos.y < 3; }
+function canPlant() { return me.alive && me.bomb && game.phase === 'live' && me.onGround && !!inSite(me.pos.x, me.pos.y, me.pos.z); }
 function canDefuse() { return me.alive && me.team === 'CT' && game.phase === 'planted' && game.bomb && new V3(...game.bomb.p).distanceTo(me.pos) < 2.0; }
 function startAction() {
   if (me.action) return;
@@ -642,11 +668,18 @@ function connect(team) {
   const room = $('room').value.trim() || 'main';
   localStorage.setItem('name', name); localStorage.setItem('room', room);
   ws = new WebSocket(`${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}`);
-  ws.onopen = () => { connected = true; send({ type: 'join', name, room, team }); };
-  ws.onclose = () => { connected = false; showCenter('Disconnected from server', 'Reload the page to rejoin', 999); };
+  let cid = sessionStorage.getItem('cid');
+  if (!cid) { cid = Math.random().toString(36).slice(2) + Date.now().toString(36); sessionStorage.setItem('cid', cid); }
+  ws.onopen = () => { connected = true; send({ type: 'join', name, room, team: me.team !== 'SPEC' ? me.team : team, cid }); showCenter('', '', 0); };
+  ws.onclose = () => {
+    connected = false; me.alive = false;
+    for (const r of remotes.values()) scene.remove(r.model); remotes.clear();
+    showCenter('Connection lost', 'Reconnecting…', 999);
+    setTimeout(() => connect(team), 2000);
+  };
   ws.onmessage = e => onMsg(JSON.parse(e.data));
-  setInterval(() => send({ type: 'ping', t: performance.now() }), 2000);
 }
+setInterval(() => send({ type: 'ping', t: performance.now() }), 2000);
 
 function onMsg(m) {
   switch (m.type) {
@@ -920,14 +953,15 @@ function updateCamera(dt) {
 function updateViewModel(dt) {
   const g = viewModel.gun; if (!g) return;
   g.visible = me.alive && !me.scoped;
+  const P = viewModel.pose;
   const hs = Math.hypot(me.vel.x, me.vel.z);
   viewModel.bob += dt * hs * 1.6 * (me.onGround ? 1 : 0);
-  const bobA = Math.min(1, hs / 6) * 0.012;
+  const bobA = Math.min(1, hs / 6) * 0.01;
   viewModel.kick = Math.max(0, viewModel.kick - dt * 10);
   const reloading = me.reloadEnd ? 1 : 0, deploying = nowS() < me.deployEnd ? (me.deployEnd - nowS()) * 2 : 0;
-  g.position.set(0.17 + Math.cos(viewModel.bob) * bobA, -0.16 + Math.abs(Math.sin(viewModel.bob)) * bobA - reloading * 0.08 - deploying * 0.15, -0.34 + viewModel.kick * 0.04);
-  g.rotation.set(viewModel.kick * 0.12 + reloading * -0.7 + deploying * -0.8, 0, reloading * 0.3);
-  if (WEAPONS[me.weapon]?.melee && viewModel.kick > 0) g.rotation.y = viewModel.kick * 0.8;
+  const melee = WEAPONS[me.weapon]?.melee;
+  g.position.set(P.p[0] + Math.cos(viewModel.bob) * bobA, P.p[1] + Math.abs(Math.sin(viewModel.bob)) * bobA - reloading * 0.06 - deploying * 0.12, P.p[2] + (melee ? -viewModel.kick * 0.12 : viewModel.kick * 0.04));
+  g.rotation.set(P.r[0] + (melee ? -viewModel.kick * 0.5 : viewModel.kick * 0.1) + reloading * -0.6 + deploying * -0.8, P.r[1] + (melee ? viewModel.kick * 0.6 : 0), P.r[2] + reloading * 0.3);
 }
 
 // ---------------------------------------------------------------- main loop

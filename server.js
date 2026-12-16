@@ -56,13 +56,14 @@ class Room {
     return t <= c ? 'T' : 'CT';
   }
 
-  addPlayer(ws, name, want) {
+  addPlayer(ws, name, want, cid, carry) {
     const p = {
-      id: nextId++, ws, name: (String(name || 'Player').replace(/[<>&"]/g, '').trim().slice(0, 16)) || 'Player',
+      id: nextId++, ws, cid, name: (String(name || 'Player').replace(/[<>&"]/g, '').trim().slice(0, 16)) || 'Player',
       team: 'SPEC', alive: false, hp: 100, armor: 0, money: GAME.startMoney,
       inv: { primary: null, secondary: 'pistol', kit: false }, pos: [0, 0, 0], yaw: 0, pitch: 0, crouch: false, weapon: 'pistol',
       kills: 0, deaths: 0, lastShot: {}, respawnAt: 0, plantStart: 0, defuseStart: 0,
     };
+    if (carry) { p.money = carry.money; p.kills = carry.kills; p.deaths = carry.deaths; }
     this.players.set(p.id, p);
     this.send(p, { type: 'welcome', id: p.id, room: this.id });
     this.setTeam(p, want);
@@ -85,10 +86,11 @@ class Room {
     this.checkStart();
   }
 
-  removePlayer(p) {
+  removePlayer(p, quiet = false) {
+    if (!this.players.has(p.id)) return;
     if (this.bomb && this.bomb.carrier === p.id) this.dropBomb(p);
     this.players.delete(p.id);
-    this.chat(`${p.name} left`);
+    if (!quiet) this.chat(`${p.name} left`);
     if (this.players.size === 0) { clearInterval(this.interval); rooms.delete(this.id); return; }
     this.checkRoundEnd();
     this.checkStart();
@@ -242,7 +244,7 @@ class Room {
         }
         if (this.bomb?.carrier === p.id) this.bomb.pos = p.pos.slice();
         // cancel plant/defuse if moved away
-        if (p.plantStart && !inSite(p.pos[0], p.pos[2])) p.plantStart = 0;
+        if (p.plantStart && !inSite(p.pos[0], p.pos[1], p.pos[2])) p.plantStart = 0;
         if (p.defuseStart && this.bomb?.pos && dist(p.pos, this.bomb.pos) > 2.5) { p.defuseStart = 0; }
         break;
       }
@@ -289,7 +291,7 @@ class Room {
       case 'drop': if (this.bomb?.carrier === p.id) this.dropBomb(p); break;
       case 'plantStart': {
         if (!p.alive || this.phase !== 'live' || this.bomb?.carrier !== p.id) return;
-        if (!inSite(p.pos[0], p.pos[2]) || p.pos[1] > 3) return this.send(p, { type: 'info', text: 'You must be on a bomb site (A or B) to plant' });
+        if (!inSite(p.pos[0], p.pos[1], p.pos[2])) return this.send(p, { type: 'info', text: 'You must be on a bomb site (A or B) to plant' });
         p.plantStart = now(); this.broadcast({ type: 'sound', s: 'plantStart', pos: p.pos });
         break;
       }
@@ -329,7 +331,7 @@ class Room {
       if (p.plantStart && t - p.plantStart >= GAME.plantTime) {
         p.plantStart = 0;
         if (p.alive && this.phase === 'live' && this.bomb?.carrier === p.id) {
-          const site = inSite(p.pos[0], p.pos[2]);
+          const site = inSite(p.pos[0], p.pos[1], p.pos[2]);
           if (site) {
             this.bomb = { state: 'planted', carrier: null, pos: p.pos.slice(), site, explodeAt: t + GAME.bombTime };
             this.phase = 'planted'; this.phaseEnd = this.bomb.explodeAt;
@@ -372,8 +374,18 @@ class Room {
   }
 }
 
+// Drop sockets that stopped answering (closed laptops, lost Wi-Fi) so they don't linger as ghosts.
+setInterval(() => {
+  for (const ws of wss.clients) {
+    if (ws.isAlive === false) { ws.terminate(); continue; }
+    ws.isAlive = false; ws.ping();
+  }
+}, 5000);
+
 wss.on('connection', (ws) => {
   let room = null, player = null;
+  ws.isAlive = true;
+  ws.on('pong', () => { ws.isAlive = true; });
   ws.on('message', (data) => {
     let m; try { m = JSON.parse(data); } catch { return; }
     if (!player) {
@@ -381,12 +393,20 @@ wss.on('connection', (ws) => {
       const id = String(m.room || 'main').toLowerCase().replace(/[^a-z0-9-]/g, '').slice(0, 20) || 'main';
       room = rooms.get(id) || new Room(id); rooms.set(id, room);
       if (room.players.size >= GAME.maxPerTeam * 2 + 4) { ws.send(JSON.stringify({ type: 'full' })); return ws.close(); }
-      player = room.addPlayer(ws, m.name, m.team);
+      // Same browser reconnecting: remove its old player first (no duplicate character).
+      const cid = String(m.cid || '').slice(0, 40);
+      let carry = null;
+      if (cid) for (const old of room.players.values()) if (old.cid === cid) {
+        carry = { team: old.team, money: old.money, kills: old.kills, deaths: old.deaths };
+        old.replaced = true; room.removePlayer(old, true); try { old.ws.terminate(); } catch {}
+      }
+      if (!rooms.has(id)) { room = new Room(id); rooms.set(id, room); }
+      player = room.addPlayer(ws, m.name, carry?.team && carry.team !== 'SPEC' ? carry.team : m.team, cid, carry);
       return;
     }
     room.onMessage(player, m);
   });
-  ws.on('close', () => { if (room && player) room.removePlayer(player); });
+  ws.on('close', () => { if (room && player && !player.replaced) room.removePlayer(player); });
 });
 
 server.listen(PORT, () => console.log(`Server running: http://localhost:${PORT}`));

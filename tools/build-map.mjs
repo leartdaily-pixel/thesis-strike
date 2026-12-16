@@ -18,6 +18,7 @@ fbx.scale.setScalar(S);
 fbx.updateMatrixWorld(true);
 
 const byMat = new Map();
+const steelMat = new THREE.MeshPhongMaterial({ name: 'steel_frame', color: 0x2b2f35 });
 fbx.traverse(o => {
   if (!o.isMesh) return;
   const mats = [].concat(o.material);
@@ -26,7 +27,13 @@ fbx.traverse(o => {
   const groups = (g.groups.length && mats.length > 1) ? g.groups : [{ start: 0, count: g.index ? g.index.count : g.attributes.position.count, materialIndex: 0 }];
   if (g.index) g = g.toNonIndexed();
   for (const gr of groups) {
-    const m = mats[gr.materialIndex] || mats[0];
+    let m = mats[gr.materialIndex] || mats[0];
+    // Thin members (beams, mullions, rails) of the structural colours become dark steel, like the reference render.
+    if (['_Color_D03_1', 'Color_I01', 'Color_C02'].includes(m.name)) {
+      const bb = new THREE.Box3().setFromBufferAttribute(g.attributes.position);
+      const sz = bb.getSize(new THREE.Vector3()), dims = [sz.x, sz.y, sz.z].sort((a, b) => a - b);
+      if (dims[1] < 0.45 || (dims[0] < 0.12 && dims[1] < 1.2)) m = steelMat;
+    }
     const pos = g.attributes.position.array.slice(gr.start * 3, (gr.start + gr.count) * 3);
     const part = new THREE.BufferGeometry();
     part.setAttribute('position', new THREE.BufferAttribute(pos, 3));

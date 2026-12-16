@@ -35,7 +35,7 @@ Everyone opens the same address and the same **room code** (default `main`). Sha
 
 * Warmup until each team has at least one player: free buys, instant respawn. Match starts 10 s later.
 * Each round: 6 s freeze (buy time 20 s, press **B**), then 1:55 to play.
-* One Attacker carries the charge. Plant on site **A** (under the main block) or **B** (beside the brick building) by holding **E** (3.2 s).
+* One Attacker carries the charge. Plant on site **A** (ground floor inside the main block) or **B** (4th floor, about 15 m up) by holding **E** (3.2 s).
   Defenders defuse by holding **E** next to it (7 s, 3.5 s with a kit). The charge detonates after 40 s.
 * Win a round by eliminating the other side, detonation (T) / defusal or time running out (CT). First to **8** wins the match.
 * Economy: $800 start, $3250 per round win, $1400+ for a loss (grows with loss streak), kill rewards per weapon.
@@ -55,7 +55,7 @@ Everyone opens the same address and the same **room code** (default `main`). Sha
 
 ## Changing the layout
 
-All gameplay placement is in `shared/config.js` → `MAP`: spawn points, bomb sites (x, z, radius), crates and the
+All gameplay placement is in `shared/config.js` → `MAP`: spawn points, bomb sites (x, y, z, radius) and the
 play-area bounds (metres; y is up, ground is 0). Weapon stats, prices and round timers are in the same file.
 
 To rebuild the map from an updated FBX:
@@ -68,5 +68,6 @@ npm run build-map -- "path/to/your.fbx" public/map.glb
 
 * Hit detection runs on the shooter's machine and the server validates it (team, alive, range, fire rate).
   Good for friends; not hardened against cheaters.
-* All models other than the map (soldiers, guns, crates) and all sounds are generated in code, so there are no extra assets.
+* Map surfaces are textured in `public/js/textures.js` (`MATERIAL_MAP`: FBX material name → brick, board-formed concrete, aluminium, dark steel, copper, paving, grass, glass). Thin beams/frames are split out as dark steel when the map is built.
+* All models other than the map (soldiers, guns) and all sounds are generated in code, so there are no extra assets.
 * Shadows can be turned off in the main menu if a laptop struggles.

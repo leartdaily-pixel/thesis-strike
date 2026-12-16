@@ -12,26 +12,152 @@ const box = (w, h, d, color, rough = 0.9) => {
   return m;
 };
 
+// ---- weapons: low-poly but recognisable silhouettes. Forward is -Z, origin = where the right hand grips.
+const GM = {};
+function gmat(key) {
+  if (GM[key]) return GM[key];
+  const spec = {
+    metal: { color: 0x2b2e33, roughness: 0.38, metalness: 0.75 },
+    dark: { color: 0x17181a, roughness: 0.7, metalness: 0.2 },
+    polymer: { color: 0x222426, roughness: 0.85, metalness: 0.05 },
+    tan: { color: 0x8a7553, roughness: 0.85 },
+    wood: { color: 0x6e4325, roughness: 0.65 },
+    steel: { color: 0xb9bec4, roughness: 0.22, metalness: 0.95 },
+    glass: { color: 0x3a6b8a, roughness: 0.05, metalness: 0.5, emissive: 0x0a1a24 },
+    rubber: { color: 0x111111, roughness: 0.95 },
+    brass: { color: 0xb08d3c, roughness: 0.35, metalness: 0.9 },
+  }[key];
+  return (GM[key] = new THREE.MeshStandardMaterial(spec));
+}
+function part(g, geo, mat, x, y, z, rx = 0, ry = 0, rz = 0) {
+  const m = new THREE.Mesh(geo, gmat(mat)); m.position.set(x, y, z); m.rotation.set(rx, ry, rz); m.castShadow = true; g.add(m); return m;
+}
+const B = (g, w, h, d, mat, x, y, z, rx, ry, rz) => part(g, new THREE.BoxGeometry(w, h, d), mat, x, y, z, rx, ry, rz);
+// cylinder along Z
+const C = (g, r, len, mat, x, y, z, seg = 10, r2) => part(g, new THREE.CylinderGeometry(r2 ?? r, r, len, seg), mat, x, y, z, Math.PI / 2);
+function muzzle(g, z, y = 0) { const o = new THREE.Object3D(); o.position.set(0, y, z); o.name = 'muzzle'; g.add(o); }
+
+const BUILD = {
+  pistol(g) {
+    B(g, 0.03, 0.034, 0.19, 'metal', 0, 0.062, -0.075);             // slide
+    for (let i = 0; i < 5; i++) B(g, 0.031, 0.026, 0.004, 'dark', 0, 0.062, 0.0 - i * 0.008); // serrations
+    B(g, 0.028, 0.024, 0.16, 'polymer', 0, 0.034, -0.065);           // frame
+    C(g, 0.007, 0.012, 'dark', 0, 0.064, -0.172);                    // barrel tip
+    B(g, 0.03, 0.105, 0.048, 'polymer', 0, -0.02, 0.012, -0.28);     // grip
+    B(g, 0.031, 0.02, 0.05, 'dark', 0, -0.07, 0.03, -0.28);          // magazine base
+    B(g, 0.006, 0.006, 0.05, 'polymer', 0, 0.012, -0.03);            // trigger guard bottom
+    B(g, 0.006, 0.022, 0.006, 'polymer', 0, 0.022, -0.056);
+    B(g, 0.004, 0.016, 0.004, 'dark', 0, 0.018, -0.018, 0.3);        // trigger
+    B(g, 0.004, 0.01, 0.006, 'dark', 0, 0.083, -0.16);               // front sight
+    B(g, 0.022, 0.01, 0.006, 'dark', 0, 0.083, 0.012);               // rear sight
+    muzzle(g, -0.18, 0.064);
+  },
+  deagle(g) {
+    B(g, 0.036, 0.045, 0.25, 'steel', 0, 0.07, -0.1);
+    B(g, 0.02, 0.02, 0.25, 'steel', 0, 0.096, -0.1);                 // top rib
+    for (let i = 0; i < 6; i++) B(g, 0.037, 0.034, 0.004, 'metal', 0, 0.07, 0.01 - i * 0.008);
+    B(g, 0.032, 0.03, 0.2, 'metal', 0, 0.035, -0.08);
+    C(g, 0.009, 0.015, 'dark', 0, 0.072, -0.228);
+    B(g, 0.034, 0.115, 0.055, 'rubber', 0, -0.025, 0.018, -0.25);
+    B(g, 0.006, 0.006, 0.06, 'metal', 0, 0.012, -0.035);
+    B(g, 0.006, 0.026, 0.006, 'metal', 0, 0.022, -0.064);
+    B(g, 0.004, 0.016, 0.004, 'dark', 0, 0.018, -0.022, 0.3);
+    B(g, 0.005, 0.014, 0.008, 'dark', 0, 0.112, -0.21);
+    muzzle(g, -0.235, 0.072);
+  },
+  smg(g) {
+    B(g, 0.045, 0.07, 0.26, 'polymer', 0, 0.05, -0.08);              // receiver
+    B(g, 0.02, 0.014, 0.2, 'dark', 0, 0.092, -0.08);                 // rail
+    C(g, 0.022, 0.16, 'dark', 0, 0.055, -0.29, 12);                  // suppressor
+    B(g, 0.006, 0.024, 0.01, 'dark', 0, 0.11, -0.17);                // front sight
+    B(g, 0.016, 0.024, 0.01, 'dark', 0, 0.11, 0.02);
+    B(g, 0.03, 0.2, 0.04, 'metal', 0, -0.075, -0.1, 0.05);           // long straight mag
+    B(g, 0.035, 0.1, 0.045, 'polymer', 0, -0.03, 0.03, -0.25);       // grip
+    B(g, 0.006, 0.006, 0.05, 'polymer', 0, 0.0, -0.01);
+    B(g, 0.03, 0.06, 0.03, 'polymer', 0, -0.015, -0.2);              // front grip
+    B(g, 0.01, 0.01, 0.2, 'metal', 0.016, 0.06, 0.13);               // wire stock
+    B(g, 0.01, 0.01, 0.2, 'metal', -0.016, 0.06, 0.13);
+    B(g, 0.045, 0.07, 0.012, 'rubber', 0, 0.045, 0.23);
+    muzzle(g, -0.38, 0.055);
+  },
+  shotgun(g) {
+    B(g, 0.05, 0.075, 0.2, 'metal', 0, 0.045, -0.06);                // receiver
+    C(g, 0.014, 0.5, 'metal', 0, 0.07, -0.41);                       // barrel
+    C(g, 0.013, 0.38, 'dark', 0, 0.035, -0.35);                      // mag tube
+    B(g, 0.05, 0.05, 0.17, 'wood', 0, 0.038, -0.3);                  // pump
+    for (let i = 0; i < 4; i++) B(g, 0.052, 0.052, 0.008, 'dark', 0, 0.038, -0.24 - i * 0.035);
+    part(g, new THREE.SphereGeometry(0.005, 6, 6), 'brass', 0, 0.086, -0.65); // bead sight
+    B(g, 0.038, 0.1, 0.05, 'wood', 0, -0.03, 0.06, -0.45);           // grip
+    B(g, 0.042, 0.075, 0.24, 'wood', 0, -0.01, 0.2, 0.12);           // stock
+    B(g, 0.045, 0.09, 0.02, 'rubber', 0, -0.025, 0.32, 0.12);
+    B(g, 0.006, 0.006, 0.05, 'metal', 0, 0.0, -0.01);
+    muzzle(g, -0.67, 0.07);
+  },
+  rifle(g) {
+    B(g, 0.05, 0.075, 0.3, 'metal', 0, 0.045, -0.06);                // receiver
+    B(g, 0.03, 0.016, 0.42, 'dark', 0, 0.09, -0.15);                 // top rail
+    for (let i = 0; i < 12; i++) B(g, 0.032, 0.006, 0.012, 'metal', 0, 0.1, 0.04 - i * 0.034);
+    B(g, 0.06, 0.07, 0.25, 'tan', 0, 0.05, -0.33);                   // handguard
+    for (let i = 0; i < 4; i++) B(g, 0.062, 0.012, 0.03, 'dark', 0, 0.05, -0.25 - i * 0.055); // vents
+    C(g, 0.011, 0.2, 'metal', 0, 0.055, -0.55);                      // barrel
+    C(g, 0.017, 0.05, 'dark', 0, 0.055, -0.665, 6);                  // muzzle brake
+    B(g, 0.008, 0.045, 0.01, 'dark', 0, 0.107, -0.44);               // front sight post
+    B(g, 0.03, 0.03, 0.02, 'dark', 0, 0.11, 0.06);                   // rear sight
+    // curved magazine
+    B(g, 0.03, 0.07, 0.06, 'metal', 0, -0.025, -0.12, 0.1);
+    B(g, 0.03, 0.07, 0.06, 'metal', 0, -0.088, -0.105, 0.3);
+    B(g, 0.03, 0.06, 0.06, 'metal', 0, -0.14, -0.08, 0.5);
+    B(g, 0.036, 0.1, 0.045, 'polymer', 0, -0.03, 0.05, -0.35);       // grip
+    B(g, 0.006, 0.006, 0.06, 'metal', 0, 0.0, 0.0);
+    B(g, 0.04, 0.03, 0.12, 'tan', 0, 0.06, 0.15);                    // stock tube
+    B(g, 0.045, 0.085, 0.12, 'tan', 0, 0.035, 0.24);                 // stock
+    B(g, 0.047, 0.095, 0.02, 'rubber', 0, 0.033, 0.305);
+    muzzle(g, -0.7, 0.055);
+  },
+  sniper(g) {
+    B(g, 0.05, 0.065, 0.28, 'metal', 0, 0.04, -0.05);
+    C(g, 0.015, 0.55, 'metal', 0, 0.05, -0.46, 10, 0.012);           // tapered barrel
+    for (let i = 0; i < 3; i++) B(g, 0.004, 0.032, 0.4, 'dark', 0, 0.05, -0.4 - 0 * i, 0, 0, i * Math.PI / 3); // flutes
+    C(g, 0.02, 0.06, 'dark', 0, 0.05, -0.76, 8);                     // brake
+    B(g, 0.06, 0.07, 0.32, 'polymer', 0, 0.01, -0.24);               // fore stock
+    // scope
+    C(g, 0.018, 0.26, 'dark', 0, 0.125, -0.08, 14);
+    C(g, 0.027, 0.07, 'dark', 0, 0.125, -0.23, 14, 0.019);
+    C(g, 0.024, 0.05, 'dark', 0, 0.125, 0.07, 14, 0.019);
+    part(g, new THREE.CircleGeometry(0.024, 14), 'glass', 0, 0.125, -0.266, 0, Math.PI);
+    B(g, 0.02, 0.02, 0.025, 'dark', 0, 0.152, -0.08);                // turret
+    B(g, 0.024, 0.045, 0.02, 'metal', 0, 0.09, -0.15);               // rings
+    B(g, 0.024, 0.045, 0.02, 'metal', 0, 0.09, 0.01);
+    // bolt
+    C(g, 0.006, 0.05, 'steel', 0.035, 0.05, 0.02).rotation.set(0, 0, Math.PI / 2);
+    part(g, new THREE.SphereGeometry(0.011, 8, 8), 'steel', 0.06, 0.05, 0.02);
+    B(g, 0.035, 0.08, 0.05, 'metal', 0, -0.03, -0.12);              // box mag
+    B(g, 0.04, 0.1, 0.05, 'polymer', 0, -0.035, 0.06, -0.3);         // grip
+    B(g, 0.045, 0.09, 0.26, 'polymer', 0, 0.0, 0.21);                // stock
+    B(g, 0.03, 0.03, 0.12, 'polymer', 0, 0.06, 0.2);                 // cheek rest
+    B(g, 0.048, 0.11, 0.025, 'rubber', 0, -0.005, 0.35);
+    B(g, 0.006, 0.006, 0.05, 'metal', 0, -0.01, 0.0);
+    muzzle(g, -0.8, 0.05);
+  },
+  knife(g) {
+    // handle along Z through the grip point; blade forward (-Z), edge down
+    const shape = new THREE.Shape();
+    shape.moveTo(0, 0.012); shape.lineTo(0.15, 0.012); shape.lineTo(0.185, 0.03);  // spine + clip point
+    shape.lineTo(0.2, 0.004); shape.quadraticCurveTo(0.17, -0.022, 0.12, -0.02); shape.lineTo(0, -0.016); shape.lineTo(0, 0.012);
+    const blade = new THREE.ExtrudeGeometry(shape, { depth: 0.004, bevelEnabled: true, bevelThickness: 0.0015, bevelSize: 0.001, bevelSegments: 1 });
+    blade.translate(0, 0, -0.002); blade.rotateY(Math.PI / 2);   // shape X -> -Z
+    part(g, blade, 'steel', 0, 0.0, -0.065);
+    B(g, 0.02, 0.05, 0.012, 'metal', 0, 0.0, -0.06);                 // guard
+    C(g, 0.014, 0.11, 'rubber', 0, 0, 0.0, 8);                       // handle
+    for (let i = 0; i < 4; i++) C(g, 0.0155, 0.006, 'dark', 0, 0, -0.035 + i * 0.022, 8);
+    C(g, 0.016, 0.014, 'metal', 0, 0, 0.062, 8);                     // pommel
+  },
+};
+
 export function gunMesh(w, forView = false) {
   const g = new THREE.Group();
-  const dark = 0x2c2f34, mid = 0x4a4e55, wood = 0x7a5530;
-  const L = { pistol: 0.2, deagle: 0.26, smg: 0.42, shotgun: 0.75, rifle: 0.72, sniper: 0.95, knife: 0.22 }[w] || 0.4;
-  if (w === 'knife') {
-    const blade = box(0.025, 0.04, 0.2, 0xcfd3d6, 0.3); blade.position.z = -0.12; g.add(blade);
-    const handle = box(0.03, 0.035, 0.1, 0x222222); handle.position.z = 0.02; g.add(handle);
-  } else {
-    const body = box(0.05, 0.08, L * 0.6, dark, 0.6); body.position.z = -L * 0.2; g.add(body);
-    const barrel = box(0.025, 0.025, L * 0.5, mid, 0.5); barrel.position.set(0, 0.02, -L * 0.65); g.add(barrel);
-    const grip = box(0.04, 0.1, 0.05, dark); grip.position.set(0, -0.07, 0.0); grip.rotation.x = -0.25; g.add(grip);
-    if (L > 0.3) {
-      const stock = box(0.045, 0.08, 0.2, w === 'shotgun' || w === 'sniper' ? wood : dark); stock.position.set(0, -0.01, 0.17); g.add(stock);
-      const mag = box(0.035, 0.12, 0.05, mid); mag.position.set(0, -0.09, -L * 0.25); mag.rotation.x = 0.2; g.add(mag);
-    }
-    if (w === 'sniper') { const scope = box(0.04, 0.04, 0.26, 0x111111, 0.3); scope.position.set(0, 0.075, -0.2); g.add(scope); }
-    if (w === 'shotgun') { const pump = box(0.05, 0.05, 0.18, wood); pump.position.set(0, -0.025, -L * 0.55); g.add(pump); }
-    const muzzle = new THREE.Object3D(); muzzle.position.set(0, 0.02, -L * 0.9 - 0.02); muzzle.name = 'muzzle'; g.add(muzzle);
-  }
-  if (forView) g.traverse(o => { if (o.isMesh) { o.castShadow = false; o.material.depthTest = true; } });
+  (BUILD[w] || BUILD.pistol)(g);
+  if (forView) g.traverse(o => { if (o.isMesh) o.castShadow = false; });
   return g;
 }
 
