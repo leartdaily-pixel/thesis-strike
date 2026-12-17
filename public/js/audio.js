@@ -73,9 +73,9 @@ export function play(name, pos = null, opts = {}) {
     case 'knife': noise(o, t, 0.12, { type: 'bandpass', freq: 3000, freqEnd: 1200, q: 2, gain: 0.4 }); break;
     case 'step': noise(o, t, 0.09, { freq: 500 + Math.random() * 200, gain: opts.g ?? 0.35, q: 1 }); break;
     case 'land': noise(o, t, 0.15, { freq: 300, gain: 0.5 }); break;
-    case 'reload':
-      noise(o, t, 0.06, { type: 'bandpass', freq: 2500, q: 4, gain: 0.3 });
-      noise(o, t + 0.5, 0.06, { type: 'bandpass', freq: 1800, q: 4, gain: 0.35 });
+    case 'reload': // remote players
+      noise(o, t + 0.3, 0.07, { type: 'bandpass', freq: 1700, q: 5, gain: 0.3 });
+      noise(o, t + (opts.d || 1.8) * 0.6, 0.06, { type: 'bandpass', freq: 2400, q: 5, gain: 0.35 });
       noise(o, t + (opts.d || 1.8) - 0.2, 0.08, { type: 'bandpass', freq: 2200, q: 5, gain: 0.4 });
       break;
     case 'empty': tone(o, t, 0.05, { freq: 1800, type: 'square', gain: 0.08 }); break;
@@ -89,6 +89,19 @@ export function play(name, pos = null, opts = {}) {
       noise(o, t, 2.8, { freq: 1800, freqEnd: 60, gain: 1.6, attack: 0.01 });
       tone(o, t, 2.0, { freq: 70, freqEnd: 25, type: 'sine', gain: 1.2, attack: 0.01 });
       break;
+    case 'bounce': noise(o, t, 0.06, { type: 'bandpass', freq: 1500 + Math.random() * 800, q: 3, gain: 0.3 * (opts.g ?? 1) }); break;
+    case 'pin': tone(o, t, 0.04, { freq: 3200, type: 'square', gain: 0.06 }); noise(o, t + 0.05, 0.05, { type: 'highpass', freq: 4000, gain: 0.15 }); break;
+    case 'throw': noise(o, t, 0.18, { type: 'bandpass', freq: 900, freqEnd: 400, q: 1, gain: 0.25 }); break;
+    case 'he':
+      noise(o, t, 1.4, { freq: 2500, freqEnd: 80, gain: 1.4, attack: 0.005 });
+      tone(o, t, 0.9, { freq: 90, freqEnd: 30, gain: 1.0, attack: 0.005 });
+      break;
+    case 'flashbang': noise(o, t, 0.5, { type: 'highpass', freq: 1200, gain: 1.2, attack: 0.002 }); tone(o, t, 0.3, { freq: 160, freqEnd: 50, gain: 0.6 }); break;
+    case 'ring': tone(master, t, opts.d || 2.5, { freq: 3800, type: 'sine', gain: 0.12, attack: 0.05 }); break;
+    case 'smoke': noise(o, t, 2.5, { type: 'bandpass', freq: 3000, freqEnd: 1200, q: 0.6, gain: 0.35, attack: 0.08 }); break;
+    case 'magOut': noise(o, t, 0.07, { type: 'bandpass', freq: 1700, q: 5, gain: 0.35 }); break;
+    case 'magIn': noise(o, t, 0.06, { type: 'bandpass', freq: 2400, q: 5, gain: 0.45 }); tone(o, t, 0.03, { freq: 900, type: 'square', gain: 0.05 }); break;
+    case 'bolt': noise(o, t, 0.05, { type: 'bandpass', freq: 3000, q: 6, gain: 0.4 }); noise(o, t + 0.12, 0.06, { type: 'bandpass', freq: 2200, q: 6, gain: 0.45 }); break;
     case 'buy': tone(o, t, 0.08, { freq: 900, gain: 0.12 }); tone(o, t + 0.07, 0.1, { freq: 1300, gain: 0.12 }); break;
     case 'roundStart': tone(o, t, 0.25, { freq: 523, gain: 0.15 }); tone(o, t + 0.2, 0.35, { freq: 784, gain: 0.15 }); break;
     case 'win': [523, 659, 784, 1046].forEach((f, i) => tone(o, t + i * 0.13, 0.3, { freq: f, gain: 0.15, type: 'triangle' })); break;

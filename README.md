@@ -29,7 +29,7 @@ Everyone opens the same address and the same **room code** (default `main`). Sha
   ```
   It prints an `https://something.trycloudflare.com` address. Send that (plus `?room=yourcode`) to your friends.
 * **Always-on hosting:** push this folder to a GitHub repo and create a free *Web Service* on Render.com
-  (it picks up `render.yaml`), or any host that runs Node and allows WebSockets (Railway, Fly.io, a VPS).
+  (it picks up `render.yaml`, which puts the server in Singapore), or any host that runs Node and allows WebSockets (Railway, Fly.io, a VPS).
 
 ## Rules
 
@@ -38,6 +38,7 @@ Everyone opens the same address and the same **room code** (default `main`). Sha
 * One Attacker carries the charge. Plant on site **A** (ground floor inside the main block) or **B** (4th floor, about 15 m up) by holding **E** (3.2 s).
   Defenders defuse by holding **E** next to it (7 s, 3.5 s with a kit). The charge detonates after 40 s.
 * Win a round by eliminating the other side, detonation (T) / defusal or time running out (CT). First to **8** wins the match.
+* Grenades (buy menu): HE ($300, damage through open air only), Flashbang ($200, max 2, blinds anyone looking at it), Smoke ($300, 16 s cloud that blocks sight and radar spotting).
 * Economy: $800 start, $3250 per round win, $1400+ for a loss (grows with loss streak), kill rewards per weapon.
 
 ## Controls
@@ -47,7 +48,8 @@ Everyone opens the same address and the same **room code** (default `main`). Sha
 | WASD | Move | Mouse | Aim / shoot |
 | Space | Jump | Right mouse | Scope (sniper), switch spectator target |
 | Ctrl / C | Crouch | Shift | Walk (silent footsteps) |
-| 1 2 3 / wheel | Primary / pistol / knife | Q | Last weapon |
+| 1 2 3 / wheel | Primary / pistol / knife | 4 | Grenades (press again to cycle) |
+| Left / right mouse with a grenade | Throw / short lob | Q | Last weapon |
 | R | Reload | B | Buy menu |
 | E (hold) | Plant / defuse | G | Drop the charge |
 | Tab | Scoreboard | Enter / Y | Chat |

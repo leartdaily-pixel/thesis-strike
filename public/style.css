@@ -86,3 +86,5 @@ button:disabled { opacity: .4; cursor: default; }
 .sbcols tr.dead td { opacity: .45; } .sbcols tr.me td { background: rgba(255,255,255,.07); }
 #sbT th { color: #f0a020; } #sbCT th { color: #5fb0ff; }
 #sbSpec { margin-top: 10px; color: #999; font-size: 13px; }
+
+#flash { position: absolute; inset: 0; background: #fff; opacity: 0; }

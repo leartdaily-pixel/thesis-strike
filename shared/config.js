@@ -36,7 +36,12 @@ export const WEAPONS = {
   shotgun: { name: 'Mauler 12', slot: 1, damage: 22, pellets: 8, head: 2, rate: 0.85, auto: false, range: 30, falloff: 0.25, mag: 7, reserve: 32, reload: 3.0, spread: 0.06, moveSpread: 0.02, recoil: 0.06, speed: 0.92, price: 1100, kill: 900 },
   rifle:   { name: 'Talon AR', slot: 1, damage: 35, head: 4, rate: 0.1, auto: true, range: 200, falloff: 0.9, mag: 30, reserve: 90, reload: 2.5, spread: 0.004, moveSpread: 0.09, recoil: 0.016, speed: 0.86, price: 2900, kill: 300 },
   sniper:  { name: 'Heron LR', slot: 1, damage: 115, head: 4, rate: 1.45, auto: false, range: 400, falloff: 1, mag: 5, reserve: 30, reload: 3.4, spread: 0.09, scopedSpread: 0.0004, moveSpread: 0.12, recoil: 0.08, speed: 0.8, price: 4750, kill: 100, scope: true },
+  he:      { name: 'HE grenade', slot: 4, nade: true, price: 300, max: 1, damage: 98, radius: 8.5, fuse: 1.6, kill: 300, speed: 1 },
+  flash:   { name: 'Flashbang', slot: 4, nade: true, price: 200, max: 2, radius: 25, fuse: 1.5, kill: 300, speed: 1 },
+  smoke:   { name: 'Smoke grenade', slot: 4, nade: true, price: 300, max: 1, radius: 4.5, fuse: 1.8, smokeTime: 16, kill: 300, speed: 1 },
 };
+
+export const NADES = ['he', 'flash', 'smoke'];
 
 export const SHOP = [
   { id: 'deagle', label: 'Bison .50 pistol' },
@@ -44,6 +49,9 @@ export const SHOP = [
   { id: 'shotgun', label: 'Mauler 12 shotgun' },
   { id: 'rifle', label: 'Talon AR rifle' },
   { id: 'sniper', label: 'Heron LR sniper' },
+  { id: 'he', label: 'HE grenade' },
+  { id: 'flash', label: 'Flashbang (max 2)' },
+  { id: 'smoke', label: 'Smoke grenade' },
   { id: 'armor', label: 'Kevlar + helmet', price: 1000 },
   { id: 'kit', label: 'Defuse kit (CT)', price: 400, team: 'CT' },
 ];

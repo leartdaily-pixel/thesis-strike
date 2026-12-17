@@ -35,6 +35,8 @@ function part(g, geo, mat, x, y, z, rx = 0, ry = 0, rz = 0) {
 const B = (g, w, h, d, mat, x, y, z, rx, ry, rz) => part(g, new THREE.BoxGeometry(w, h, d), mat, x, y, z, rx, ry, rz);
 // cylinder along Z
 const C = (g, r, len, mat, x, y, z, seg = 10, r2) => part(g, new THREE.CylinderGeometry(r2 ?? r, r, len, seg), mat, x, y, z, Math.PI / 2);
+// magazine sub-group (animated during reload)
+function M(g) { let m = g.getObjectByName('mag'); if (!m) { m = new THREE.Group(); m.name = 'mag'; g.add(m); } return m; }
 function muzzle(g, z, y = 0) { const o = new THREE.Object3D(); o.position.set(0, y, z); o.name = 'muzzle'; g.add(o); }
 
 const BUILD = {
@@ -44,7 +46,7 @@ const BUILD = {
     B(g, 0.028, 0.024, 0.16, 'polymer', 0, 0.034, -0.065);           // frame
     C(g, 0.007, 0.012, 'dark', 0, 0.064, -0.172);                    // barrel tip
     B(g, 0.03, 0.105, 0.048, 'polymer', 0, -0.02, 0.012, -0.28);     // grip
-    B(g, 0.031, 0.02, 0.05, 'dark', 0, -0.07, 0.03, -0.28);          // magazine base
+    B(M(g), 0.031, 0.02, 0.05, 'dark', 0, -0.07, 0.03, -0.28);          // magazine base
     B(g, 0.006, 0.006, 0.05, 'polymer', 0, 0.012, -0.03);            // trigger guard bottom
     B(g, 0.006, 0.022, 0.006, 'polymer', 0, 0.022, -0.056);
     B(g, 0.004, 0.016, 0.004, 'dark', 0, 0.018, -0.018, 0.3);        // trigger
@@ -59,6 +61,7 @@ const BUILD = {
     B(g, 0.032, 0.03, 0.2, 'metal', 0, 0.035, -0.08);
     C(g, 0.009, 0.015, 'dark', 0, 0.072, -0.228);
     B(g, 0.034, 0.115, 0.055, 'rubber', 0, -0.025, 0.018, -0.25);
+    B(M(g), 0.03, 0.018, 0.05, 'metal', 0, -0.082, 0.034, -0.25);
     B(g, 0.006, 0.006, 0.06, 'metal', 0, 0.012, -0.035);
     B(g, 0.006, 0.026, 0.006, 'metal', 0, 0.022, -0.064);
     B(g, 0.004, 0.016, 0.004, 'dark', 0, 0.018, -0.022, 0.3);
@@ -71,7 +74,7 @@ const BUILD = {
     C(g, 0.022, 0.16, 'dark', 0, 0.055, -0.29, 12);                  // suppressor
     B(g, 0.006, 0.024, 0.01, 'dark', 0, 0.11, -0.17);                // front sight
     B(g, 0.016, 0.024, 0.01, 'dark', 0, 0.11, 0.02);
-    B(g, 0.03, 0.2, 0.04, 'metal', 0, -0.075, -0.1, 0.05);           // long straight mag
+    B(M(g), 0.03, 0.2, 0.04, 'metal', 0, -0.075, -0.1, 0.05);           // long straight mag
     B(g, 0.035, 0.1, 0.045, 'polymer', 0, -0.03, 0.03, -0.25);       // grip
     B(g, 0.006, 0.006, 0.05, 'polymer', 0, 0.0, -0.01);
     B(g, 0.03, 0.06, 0.03, 'polymer', 0, -0.015, -0.2);              // front grip
@@ -104,9 +107,9 @@ const BUILD = {
     B(g, 0.008, 0.045, 0.01, 'dark', 0, 0.107, -0.44);               // front sight post
     B(g, 0.03, 0.03, 0.02, 'dark', 0, 0.11, 0.06);                   // rear sight
     // curved magazine
-    B(g, 0.03, 0.07, 0.06, 'metal', 0, -0.025, -0.12, 0.1);
-    B(g, 0.03, 0.07, 0.06, 'metal', 0, -0.088, -0.105, 0.3);
-    B(g, 0.03, 0.06, 0.06, 'metal', 0, -0.14, -0.08, 0.5);
+    B(M(g), 0.03, 0.07, 0.06, 'metal', 0, -0.025, -0.12, 0.1);
+    B(M(g), 0.03, 0.07, 0.06, 'metal', 0, -0.088, -0.105, 0.3);
+    B(M(g), 0.03, 0.06, 0.06, 'metal', 0, -0.14, -0.08, 0.5);
     B(g, 0.036, 0.1, 0.045, 'polymer', 0, -0.03, 0.05, -0.35);       // grip
     B(g, 0.006, 0.006, 0.06, 'metal', 0, 0.0, 0.0);
     B(g, 0.04, 0.03, 0.12, 'tan', 0, 0.06, 0.15);                    // stock tube
@@ -131,7 +134,7 @@ const BUILD = {
     // bolt
     C(g, 0.006, 0.05, 'steel', 0.035, 0.05, 0.02).rotation.set(0, 0, Math.PI / 2);
     part(g, new THREE.SphereGeometry(0.011, 8, 8), 'steel', 0.06, 0.05, 0.02);
-    B(g, 0.035, 0.08, 0.05, 'metal', 0, -0.03, -0.12);              // box mag
+    B(M(g), 0.035, 0.08, 0.05, 'metal', 0, -0.03, -0.12);              // box mag
     B(g, 0.04, 0.1, 0.05, 'polymer', 0, -0.035, 0.06, -0.3);         // grip
     B(g, 0.045, 0.09, 0.26, 'polymer', 0, 0.0, 0.21);                // stock
     B(g, 0.03, 0.03, 0.12, 'polymer', 0, 0.06, 0.2);                 // cheek rest
@@ -153,6 +156,22 @@ const BUILD = {
     C(g, 0.016, 0.014, 'metal', 0, 0, 0.062, 8);                     // pommel
   },
 };
+
+function grenadeBody(g, type) {
+  const col = { he: 0x3f4f2c, flash: 0x6c7378, smoke: 0x4a5560 }[type];
+  const mat = new THREE.MeshStandardMaterial({ color: col, roughness: 0.7, metalness: 0.2 });
+  const body = type === 'he' ? new THREE.SphereGeometry(0.035, 10, 8) : new THREE.CylinderGeometry(0.03, 0.03, 0.09, 10);
+  const b = new THREE.Mesh(body, mat); if (type === 'he') b.scale.y = 1.2; b.castShadow = true; g.add(b);
+  const band = new THREE.Mesh(new THREE.CylinderGeometry(type === 'he' ? 0.036 : 0.031, type === 'he' ? 0.036 : 0.031, 0.01, 10), new THREE.MeshStandardMaterial({ color: type === 'flash' ? 0xe0e0e0 : type === 'smoke' ? 0x9aa6b0 : 0xb0902c }));
+  band.position.y = type === 'he' ? 0 : 0.025; g.add(band);
+  const top = new THREE.Mesh(new THREE.CylinderGeometry(0.012, 0.014, 0.02, 8), gmat('metal')); top.position.y = type === 'he' ? 0.048 : 0.055; g.add(top);
+  const lever = new THREE.Mesh(new THREE.BoxGeometry(0.008, 0.07, 0.012), gmat('steel')); lever.position.set(0.02, type === 'he' ? 0.02 : 0.03, 0); lever.rotation.z = -0.15; g.add(lever);
+  const ring = new THREE.Mesh(new THREE.TorusGeometry(0.012, 0.002, 4, 10), gmat('steel')); ring.position.set(-0.016, type === 'he' ? 0.058 : 0.065, 0); g.add(ring);
+}
+export function grenadeMesh(type) { const g = new THREE.Group(); grenadeBody(g, type); return g; }
+BUILD.he = g => grenadeBody(g, 'he');
+BUILD.flash = g => grenadeBody(g, 'flash');
+BUILD.smoke = g => grenadeBody(g, 'smoke');
 
 export function gunMesh(w, forView = false) {
   const g = new THREE.Group();

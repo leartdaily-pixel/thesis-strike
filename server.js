@@ -5,7 +5,8 @@ import { createServer } from 'http';
 import { WebSocketServer } from 'ws';
 import path from 'path';
 import { fileURLToPath } from 'url';
-import { GAME, WEAPONS, SHOP, MAP, PLAYER, inSite } from './shared/config.js';
+import { GAME, WEAPONS, SHOP, MAP, PLAYER, NADES, inSite } from './shared/config.js';
+let nadeSeq = 1;
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const PORT = process.env.PORT || 3000;
@@ -60,7 +61,7 @@ class Room {
     const p = {
       id: nextId++, ws, cid, name: (String(name || 'Player').replace(/[<>&"]/g, '').trim().slice(0, 16)) || 'Player',
       team: 'SPEC', alive: false, hp: 100, armor: 0, money: GAME.startMoney,
-      inv: { primary: null, secondary: 'pistol', kit: false }, pos: [0, 0, 0], yaw: 0, pitch: 0, crouch: false, weapon: 'pistol',
+      inv: { primary: null, secondary: 'pistol', kit: false, nades: {} }, pos: [0, 0, 0], yaw: 0, pitch: 0, crouch: false, weapon: 'pistol',
       kills: 0, deaths: 0, lastShot: {}, respawnAt: 0, plantStart: 0, defuseStart: 0,
     };
     if (carry) { p.money = carry.money; p.kills = carry.kills; p.deaths = carry.deaths; }
@@ -77,7 +78,7 @@ class Room {
     const team = this.pickTeam(want);
     if (p.alive) this.kill(p, null, 'suicide', false, true);
     p.team = team; p.alive = false;
-    p.inv = { primary: null, secondary: 'pistol', kit: false }; p.armor = 0;
+    p.inv = { primary: null, secondary: 'pistol', kit: false, nades: {} }; p.armor = 0;
     if (this.bomb && this.bomb.carrier === p.id) this.dropBomb(p);
     if (team !== 'SPEC' && (this.phase === 'warmup' || this.phase === 'matchover')) p.respawnAt = now() + 0.5;
     else if (team !== 'SPEC' && this.phase === 'freeze') this.spawn(p);
@@ -135,7 +136,7 @@ class Room {
     this.score = { T: 0, CT: 0 }; this.round = 0; this.lossStreak = { T: 0, CT: 0 };
     for (const p of this.players.values()) {
       p.money = GAME.startMoney; p.kills = 0; p.deaths = 0; p.armor = 0;
-      p.inv = { primary: null, secondary: 'pistol', kit: false };
+      p.inv = { primary: null, secondary: 'pistol', kit: false, nades: {} };
     }
     this.startRound();
   }
@@ -147,7 +148,7 @@ class Room {
     const ts = [];
     for (const p of this.players.values()) {
       if (p.team === 'SPEC') continue;
-      if (!p.alive) { p.inv = { primary: null, secondary: 'pistol', kit: false }; p.armor = 0; }
+      if (!p.alive) { p.inv = { primary: null, secondary: 'pistol', kit: false, nades: {} }; p.armor = 0; }
       p.inv.kit = p.team === 'CT' ? p.inv.kit : false;
       this.spawn(p);
       if (p.team === 'T') ts.push(p);
@@ -188,7 +189,7 @@ class Room {
   kill(victim, killer, weapon, head, silent) {
     if (!victim.alive) return;
     victim.alive = false; victim.hp = 0; victim.deaths++;
-    victim.inv.primary = null; victim.armor = 0; victim.inv.kit = false;
+    victim.inv.primary = null; victim.armor = 0; victim.inv.kit = false; victim.inv.nades = {};
     if (this.bomb && this.bomb.carrier === victim.id) this.dropBomb(victim);
     if (killer && killer !== victim) {
       if (killer.team !== victim.team) { killer.kills++; killer.money = clampMoney(killer.money + (WEAPONS[weapon]?.kill ?? 300)); }
@@ -234,7 +235,7 @@ class Room {
         np[0] = Math.max(b.minX, Math.min(b.maxX, np[0])); np[2] = Math.max(b.minZ, Math.min(b.maxZ, np[2]));
         p.pos = np; p.yaw = +m.yaw || 0; p.pitch = +m.pitch || 0; p.crouch = !!m.c;
         if (WEAPONS[m.w]) p.weapon = m.w;
-        p.moving = !!m.mv; p.walk = !!m.wk;
+        p.moving = !!m.mv; p.walk = !!m.wk; p.reloading = !!m.rl;
         if (np[1] < -20) this.kill(p, null, 'fall');
         // bomb pickup
         if (this.bomb?.state === 'dropped' && p.team === 'T' && dist(p.pos, this.bomb.pos) < 1.6) {
@@ -280,11 +281,47 @@ class Room {
         if (p.money < price && this.phase !== 'warmup') return this.send(p, { type: 'info', text: 'Not enough money' });
         if (item.id === 'armor') { if (p.armor >= 100) return; p.armor = 100; }
         else if (item.id === 'kit') { if (p.inv.kit) return; p.inv.kit = true; }
+        else if (WEAPONS[item.id].nade) {
+          const n = p.inv.nades[item.id] || 0, total = NADES.reduce((a, k) => a + (p.inv.nades[k] || 0), 0);
+          if (n >= WEAPONS[item.id].max || total >= 4) return this.send(p, { type: 'info', text: 'You cannot carry more of that' });
+          p.inv.nades[item.id] = n + 1;
+        }
         else if (WEAPONS[item.id].slot === 1) p.inv.primary = item.id;
         else p.inv.secondary = item.id;
         if (this.phase !== 'warmup') p.money -= price;
         this.send(p, { type: 'bought', item: item.id, inv: p.inv, armor: p.armor });
         this.sendPrivate(p);
+        break;
+      }
+      case 'throw': {
+        const w = WEAPONS[m.w];
+        if (!p.alive || !w?.nade || this.phase === 'freeze' || !(p.inv.nades[m.w] > 0)) return;
+        if (!Array.isArray(m.p) || !Array.isArray(m.v) || [...m.p, ...m.v].some(v => !Number.isFinite(v))) return;
+        if (Math.hypot(m.p[0] - p.pos[0], m.p[2] - p.pos[2]) > 3) return;
+        p.inv.nades[m.w]--;
+        const id = nadeSeq++;
+        this.nades = this.nades || new Map();
+        this.nades.set(id, { owner: p.id, type: m.w, t: now() });
+        this.broadcast({ type: 'nade', id, owner: p.id, w: m.w, p: m.p, v: m.v });
+        this.sendPrivate(p);
+        break;
+      }
+      case 'nadeDet': {
+        const n = this.nades?.get(m.id);
+        if (!n || n.owner !== p.id || n.done || !Array.isArray(m.p)) return;
+        n.done = true;
+        this.broadcast({ type: 'nadeDet', id: m.id, w: n.type, p: m.p });
+        if (n.type === 'he' && Array.isArray(m.hits)) {
+          const w = WEAPONS.he;
+          for (const h of m.hits.slice(0, 12)) {
+            const v = this.players.get(h.id); if (!v || !v.alive) continue;
+            const d = dist(m.p, [v.pos[0], v.pos[1] + 1, v.pos[2]]);
+            if (d > w.radius) continue;
+            if (v.team === p.team && v !== p) continue; // no team damage from grenades
+            this.damage(v, p, w.damage * (1 - d / w.radius) ** 1.3, 'he', 'body');
+          }
+        }
+        setTimeout(() => this.nades?.delete(m.id), 30000);
         break;
       }
       case 'team': this.setTeam(p, m.team === 'T' || m.team === 'CT' ? m.team : 'SPEC'); break;
@@ -364,7 +401,7 @@ class Room {
     // snapshot
     const players = [];
     for (const p of this.players.values()) {
-      players.push({ id: p.id, n: p.name, t: p.team, a: p.alive ? 1 : 0, p: p.pos.map(v => Math.round(v * 100) / 100), y: Math.round(p.yaw * 1000) / 1000, x: Math.round(p.pitch * 1000) / 1000, c: p.crouch ? 1 : 0, w: p.weapon, mv: p.moving ? 1 : 0, wk: p.walk ? 1 : 0, k: p.kills, d: p.deaths, pl: p.plantStart ? 1 : 0, df: p.defuseStart ? 1 : 0, bm: this.bomb?.carrier === p.id ? 1 : 0, $: p.money });
+      players.push({ id: p.id, n: p.name, t: p.team, a: p.alive ? 1 : 0, p: p.pos.map(v => Math.round(v * 100) / 100), y: Math.round(p.yaw * 1000) / 1000, x: Math.round(p.pitch * 1000) / 1000, c: p.crouch ? 1 : 0, w: p.weapon, mv: p.moving ? 1 : 0, wk: p.walk ? 1 : 0, rl: p.reloading ? 1 : 0, k: p.kills, d: p.deaths, pl: p.plantStart ? 1 : 0, df: p.defuseStart ? 1 : 0, bm: this.bomb?.carrier === p.id ? 1 : 0, $: p.money });
     }
     let timeLeft = 0;
     if (this.phase === 'warmup') timeLeft = this.warmupEnd ? this.warmupEnd - t : 0;
