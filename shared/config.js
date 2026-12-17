@@ -61,9 +61,10 @@ export const ZONE_MUL = { head: 1, body: 1, legs: 0.75 }; // head multiplier com
 // Gameplay layout placed on the thesis model (metres, Y up). Ground level is y = 0.
 export const MAP = {
   bounds: { minX: -62, maxX: 24, minZ: -60, maxZ: 44 },
+  // chosen so the two spawns have no line of sight to each other (checked against the map geometry)
   spawns: {
-    T: [[-32, 36], [-30, 38], [-28, 36], [-26, 38], [-24, 36]],
-    CT: [[-24, -53], [-22, -55], [-20, -53], [-18, -55], [-16, -53]],
+    T: [[-58, 38.5], [-56, 38.5], [-54, 38.5], [-58, 36.5], [-56, 36.5]],
+    CT: [[13.5, -52], [11.5, -52], [9.5, -52], [13.5, -54], [11.5, -54]],
   },
   // Site A: ground floor inside the main block. Site B: 4th floor (y ~ 15 m).
   sites: {

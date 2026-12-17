@@ -3,7 +3,7 @@ import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 // rounded, bevelled boxes everywhere: smoother, cleaner silhouettes
 const RB = new Map();
-function rbox(w, h, d) { const k = [w, h, d].map(v => v.toFixed(3)).join(); if (!RB.has(k)) RB.set(k, new RoundedBoxGeometry(w, h, d, 2, Math.min(w, h, d) * 0.28)); return RB.get(k); }
+function rbox(w, h, d) { const k = [w, h, d].map(v => v.toFixed(3)).join(); if (!RB.has(k)) RB.set(k, new RoundedBoxGeometry(w, h, d, 1, Math.min(w, h, d) * 0.1)); return RB.get(k); }
 
 const TEAM_STYLE = {
   T: { shirt: 0x9a7b4f, pants: 0x4a4436, vest: 0x5b4a32, head: 0x2b2b2b, band: 0xc0392b, skin: 0xc8a07a },
@@ -184,52 +184,105 @@ export function gunMesh(w, forView = false) {
   return g;
 }
 
+// ---- soldiers: jointed rig (hips > thighs > shins, shoulders > upper arms > forearms) with 2-bone IK arms
+const _v1 = new THREE.Vector3(), _v2 = new THREE.Vector3(), _q = new THREE.Quaternion(), DOWN = new THREE.Vector3(0, -1, 0);
+function seg(len, w, d, color, rough = 0.85) { const g = new THREE.Group(); const m = box(w, len, d, color, rough); m.position.y = -len / 2; g.add(m); g.userData.len = len; return g; }
 export function createSoldier(team) {
   const s = TEAM_STYLE[team] || TEAM_STYLE.T;
   const root = new THREE.Group();
   const body = new THREE.Group(); root.add(body);
-  const hips = new THREE.Group(); hips.position.y = 0.9; body.add(hips);
-  const legL = new THREE.Group(), legR = new THREE.Group();
-  for (const [leg, x] of [[legL, -0.11], [legR, 0.11]]) {
-    leg.position.set(x, 0, 0);
-    const m = box(0.16, 0.86, 0.18, s.pants); m.position.y = -0.43; leg.add(m);
-    const boot = box(0.17, 0.1, 0.26, 0x1a1a1a); boot.position.set(0, -0.85, -0.04); leg.add(boot);
-    hips.add(leg);
+  const hips = new THREE.Group(); hips.position.y = 0.92; body.add(hips);
+  const pelvis = box(0.36, 0.16, 0.22, s.pants); pelvis.position.y = 0.02; hips.add(pelvis);
+  const belt = box(0.38, 0.05, 0.24, 0x2a241c); belt.position.y = 0.1; hips.add(belt);
+  const legs = [];
+  for (const x of [-0.1, 0.1]) {
+    const thigh = seg(0.44, 0.15, 0.17, s.pants); thigh.position.set(x, -0.02, 0); hips.add(thigh);
+    const pad = box(0.13, 0.1, 0.06, s.vest); pad.position.set(0, -0.47, -0.08); thigh.add(pad); // knee pad
+    const shin = seg(0.42, 0.13, 0.15, s.pants); shin.position.y = -0.44; thigh.add(shin);
+    const boot = box(0.14, 0.1, 0.27, 0x1d1b18); boot.position.set(0, -0.44, -0.045); shin.add(boot);
+    legs.push({ thigh, shin });
   }
-  const torso = new THREE.Group(); torso.position.y = 0; hips.add(torso);
-  const chest = box(0.44, 0.58, 0.26, s.shirt); chest.position.y = 0.3; torso.add(chest);
-  const vest = box(0.47, 0.4, 0.3, s.vest); vest.position.y = 0.33; torso.add(vest);
-  const head = new THREE.Group(); head.position.y = 0.72; torso.add(head);
-  const skull = new THREE.Mesh(new THREE.SphereGeometry(0.125, 16, 12), new THREE.MeshStandardMaterial({ color: s.skin, roughness: 0.7 })); skull.scale.set(0.95, 1.05, 1); skull.castShadow = true; head.add(skull);
-  const helm = new THREE.Mesh(new THREE.SphereGeometry(0.145, 16, 10, 0, Math.PI * 2, 0, Math.PI / 2), new THREE.MeshStandardMaterial({ color: s.head, roughness: 0.55 })); helm.position.y = 0.03; helm.castShadow = true; head.add(helm);
-  const visor = box(0.2, 0.05, 0.02, 0x111111, 0.2); visor.position.set(0, 0.03, -0.125); head.add(visor);
-  const armL = new THREE.Group(), armR = new THREE.Group();
-  armL.position.set(-0.29, 0.52, 0); armR.position.set(0.29, 0.52, 0);
-  for (const arm of [armL, armR]) { const a = box(0.12, 0.55, 0.13, s.shirt); a.position.y = -0.25; arm.add(a); const band = box(0.13, 0.06, 0.14, s.band); band.position.y = -0.08; arm.add(band); torso.add(arm); }
-  armR.rotation.x = 1.25; armL.rotation.set(1.4, 0, -0.45); // arms forward (model faces -Z)
-  const gunHolder = new THREE.Group(); gunHolder.position.set(0.08, 0.32, -0.42); torso.add(gunHolder);
-  const pack = box(0.3, 0.3, 0.14, 0x7a1f1f); pack.position.set(0, 0.35, 0.22); pack.visible = false; torso.add(pack);
-  root.userData = { body, hips, torso, head, legL, legR, armL, armR, gunHolder, pack, gun: null, gunId: null, walk: 0 };
+  const torso = new THREE.Group(); torso.position.y = 0.12; hips.add(torso);
+  const chest = box(0.42, 0.5, 0.24, s.shirt); chest.position.y = 0.27; torso.add(chest);
+  const vest = box(0.45, 0.36, 0.29, s.vest); vest.position.y = 0.3; torso.add(vest);
+  for (const x of [-0.12, 0, 0.12]) { const pouch = box(0.1, 0.11, 0.05, s.vest); pouch.position.set(x, 0.2, -0.165); torso.add(pouch); }
+  const collar = box(0.26, 0.06, 0.2, s.vest); collar.position.y = 0.52; torso.add(collar);
+  const neck = box(0.1, 0.08, 0.1, s.skin); neck.position.y = 0.57; torso.add(neck);
+  const head = new THREE.Group(); head.position.y = 0.7; torso.add(head);
+  const skull = box(0.2, 0.23, 0.22, team === 'T' ? 0x2b2a28 : s.skin, 0.8); head.add(skull); // T: balaclava
+  if (team === 'T') { const eyes = box(0.16, 0.045, 0.02, s.skin); eyes.position.set(0, 0.03, -0.11); head.add(eyes); }
+  const helm = box(0.25, 0.12, 0.27, s.head, 0.55); helm.position.y = 0.11; head.add(helm);
+  const brim = box(0.25, 0.025, 0.06, s.head, 0.55); brim.position.set(0, 0.06, -0.14); head.add(brim);
+  if (team !== 'T') { const gog = box(0.2, 0.05, 0.03, 0x15191c, 0.2); gog.position.set(0, 0.03, -0.115); head.add(gog); }
+  const arms = [];
+  for (const x of [-0.26, 0.26]) {
+    const sh = new THREE.Group(); sh.position.set(x, 0.46, 0); torso.add(sh);
+    const shoulderPad = box(0.14, 0.09, 0.16, s.vest); sh.add(shoulderPad);
+    const upper = seg(0.29, 0.11, 0.12, s.shirt); sh.add(upper);
+    const band = box(0.12, 0.05, 0.13, s.band); band.position.y = -0.08; upper.add(band);
+    const fore = seg(0.27, 0.095, 0.1, s.shirt); fore.position.y = -0.29; upper.add(fore);
+    const glove = box(0.09, 0.1, 0.1, 0x262320); glove.position.y = -0.3; fore.add(glove);
+    arms.push({ sh, upper, fore, side: Math.sign(x) });
+  }
+  const gunHolder = new THREE.Group(); gunHolder.position.set(0.1, 0.34, -0.36); torso.add(gunHolder);
+  const pack = box(0.3, 0.32, 0.14, 0x7a1f1f); pack.position.set(0, 0.32, 0.21); pack.visible = false; torso.add(pack);
+  root.userData = { body, hips, torso, head, legs, arms, gunHolder, pack, gun: null, gunId: null, walk: 0, crouch: 0 };
   return root;
 }
 
+// left-hand support point per weapon, in gun space
+const FOREGRIP = { smg: [0, -0.04, -0.2], shotgun: [0, 0.0, -0.3], rifle: [0, 0.01, -0.33], sniper: [0, -0.01, -0.25], pistol: [-0.01, -0.03, 0.0], deagle: [-0.01, -0.03, 0.0] };
 export function setSoldierGun(s, w) {
   const u = s.userData; if (u.gunId === w) return;
   if (u.gun) u.gunHolder.remove(u.gun);
   u.gun = gunMesh(w); u.gunHolder.add(u.gun); u.gunId = w;
+  u.gripR = new THREE.Vector3(0, -0.04, 0.03);
+  u.gripL = FOREGRIP[w] ? new THREE.Vector3(...FOREGRIP[w]) : null;
+}
+
+// two-bone IK: rotate upper/fore so the hand reaches `target` (torso space); elbow bends down and outward
+function solveArm(arm, target, torso) {
+  const L1 = arm.upper.userData.len, L2 = arm.fore.userData.len + 0.05;
+  const sp = arm.sh.position;
+  const to = _v1.copy(target).sub(sp); let d = to.length();
+  d = Math.min(d, L1 + L2 - 1e-3);
+  const dir = to.normalize();
+  const cosA = Math.max(-1, Math.min(1, (L1 * L1 + d * d - L2 * L2) / (2 * L1 * d)));
+  const a = Math.acos(cosA);
+  const pole = _v2.set(arm.side * 0.6, -1, 0.15).normalize();
+  const bendAxis = new THREE.Vector3().crossVectors(dir, pole).normalize();
+  const upperDir = dir.clone().applyAxisAngle(bendAxis, -a);
+  arm.upper.quaternion.setFromUnitVectors(DOWN, upperDir);
+  const elbow = upperDir.clone().multiplyScalar(L1);
+  const foreDir = dir.clone().multiplyScalar(d).sub(elbow).normalize();
+  const local = foreDir.applyQuaternion(_q.copy(arm.upper.quaternion).invert());
+  arm.fore.quaternion.setFromUnitVectors(DOWN, local);
 }
 
 export function animateSoldier(s, dt, speed, crouch, pitch) {
   const u = s.userData;
-  u.walk += dt * speed * 2.2;
-  const sw = Math.sin(u.walk) * Math.min(1, speed / 4) * 0.7;
-  u.legL.rotation.x = sw; u.legR.rotation.x = -sw;
-  const c = crouch ? 1 : 0;
-  u.crouch = THREE.MathUtils.lerp(u.crouch ?? 0, c, Math.min(1, dt * 12));
-  u.hips.position.y = 0.9 - u.crouch * 0.38;
-  u.legL.rotation.x += u.crouch * -0.9; u.legR.rotation.x += u.crouch * -0.6;
-  u.torso.rotation.x = -pitch * 0.5 + u.crouch * 0.15;
-  u.head.rotation.x = -pitch * 0.4;
+  const k = Math.min(1, speed / 5);
+  u.walk += dt * (3 + speed * 1.6) * (k > 0.05 ? 1 : 0);
+  u.crouch = THREE.MathUtils.lerp(u.crouch, crouch ? 1 : 0, Math.min(1, dt * 12));
+  const c = u.crouch;
+  u.hips.position.y = 0.92 - c * 0.34 + Math.abs(Math.sin(u.walk)) * 0.03 * k;
+  u.legs.forEach((l, i) => {
+    const ph = u.walk + (i ? Math.PI : 0);
+    const swing = Math.sin(ph) * 0.55 * k;                         // + = forward
+    const lift = Math.max(0, Math.cos(ph)) * 0.9 * k;               // knee bends while the leg swings forward
+    l.thigh.rotation.x = swing + c * (i ? 1.0 : 1.35);
+    l.shin.rotation.x = -lift - c * (i ? 1.7 : 1.25);
+  });
+  u.torso.rotation.x = c * 0.2;
+  u.torso.rotation.y = 0;
+  u.head.rotation.x = -pitch * 0.5;
+  // aim: the gun follows the view pitch, arms reach it
+  u.gunHolder.rotation.x = pitch;
+  u.gunHolder.updateMatrix();
+  const gm = u.gunHolder.matrix;
+  if (u.gripR) solveArm(u.arms[1], u.gripR.clone().applyMatrix4(gm), u.torso);
+  const left = u.gripL ? u.gripL.clone().applyMatrix4(gm) : u.gripR.clone().applyMatrix4(gm).add(new THREE.Vector3(-0.06, -0.02, 0.02));
+  solveArm(u.arms[0], left, u.torso);
 }
 
 let crateTex = null;

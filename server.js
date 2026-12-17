@@ -121,7 +121,7 @@ class Room {
   spawn(p) {
     if (p.team === 'SPEC') return;
     p.alive = true; p.hp = PLAYER.maxHp; p.pos = this.spawnPoint(p);
-    p.yaw = p.team === 'T' ? 0 : Math.PI; // T faces -Z (north), CT faces +Z
+    p.yaw = Math.atan2(-(-20 - p.pos[0]), -(-8 - p.pos[2])); // face the middle of the map
     p.plantStart = p.defuseStart = 0;
     this.send(p, { type: 'spawn', pos: p.pos, yaw: p.yaw, inv: p.inv, hp: p.hp, armor: p.armor });
   }

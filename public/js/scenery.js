@@ -54,14 +54,18 @@ export function createTrees(scene, { bounds, isOpen, avoid, seed = 1234 }) {
   tryPlace(bushes, 50, b.minX, b.maxX, b.minZ, b.maxZ, 2.2, true);
   tryPlace(trees, 140, b.minX - 70, b.maxX + 70, b.minZ - 70, b.maxZ + 70, 6, false);
 
-  const trunkGeo = new THREE.CylinderGeometry(0.16, 0.24, 1, 6); trunkGeo.translate(0, 0.5, 0);
-  const roundGeo = new THREE.IcosahedronGeometry(1, 0);
-  const coneGeo = new THREE.ConeGeometry(1, 1, 7); coneGeo.translate(0, 0.5, 0);
-  const trunkMat = new THREE.MeshLambertMaterial({ color: 0x6b4a2e, flatShading: true });
-  const leafMat = new THREE.MeshLambertMaterial({ color: 0xffffff, flatShading: true });
+  const trunkGeo = new THREE.CylinderGeometry(0.11, 0.2, 1, 10, 3); trunkGeo.translate(0, 0.5, 0);
+  { const p = trunkGeo.attributes.position; for (let i = 0; i < p.count; i++) { const y = p.getY(i); p.setX(i, p.getX(i) + Math.sin(y * 3.1) * 0.03); } trunkGeo.computeVertexNormals(); }
+  // lumpy, smooth-shaded foliage blobs
+  const roundGeo = new THREE.IcosahedronGeometry(1, 2);
+  { const p = roundGeo.attributes.position, v = new THREE.Vector3(); for (let i = 0; i < p.count; i++) { v.fromBufferAttribute(p, i); const n = 1 + 0.09 * Math.sin(v.x * 7.3 + v.y * 3.1) + 0.07 * Math.sin(v.z * 9.1 - v.x * 2.3) + 0.05 * Math.sin(v.y * 13.7); v.multiplyScalar(n); v.y *= v.y < 0 ? 0.75 : 1; p.setXYZ(i, v.x, v.y, v.z); } roundGeo.computeVertexNormals(); }
+  const coneGeo = new THREE.ConeGeometry(1, 1, 14, 2, true); coneGeo.translate(0, 0.5, 0);
+  { const p = coneGeo.attributes.position; for (let i = 0; i < p.count; i++) { const y = p.getY(i); if (y < 0.05) { const a = Math.atan2(p.getZ(i), p.getX(i)); const r = 1 + 0.12 * Math.sin(a * 7); p.setX(i, p.getX(i) * r); p.setZ(i, p.getZ(i) * r); p.setY(i, y - 0.08 * Math.abs(Math.sin(a * 7))); } } coneGeo.computeVertexNormals(); }
+  const trunkMat = new THREE.MeshStandardMaterial({ color: 0x5e4330, roughness: 0.95 });
+  const leafMat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.85, side: THREE.DoubleSide });
   const treesAll = trees;
-  const nRound = treesAll.filter(t => t.kind === 'round').length * 3 + bushes.length * 2;
-  const nCone = treesAll.filter(t => t.kind === 'pine').length * 3;
+  const nRound = treesAll.filter(t => t.kind === 'round').length * 6 + bushes.length * 3;
+  const nCone = treesAll.filter(t => t.kind === 'pine').length * 5;
   const trunks = new THREE.InstancedMesh(trunkGeo, trunkMat, treesAll.length);
   const rounds = new THREE.InstancedMesh(roundGeo, leafMat, nRound);
   const cones = new THREE.InstancedMesh(coneGeo, leafMat, nCone);
@@ -80,22 +84,22 @@ export function createTrees(scene, { bounds, isOpen, avoid, seed = 1234 }) {
     put(trunks, ti++, t.x, -0.05, t.z, s, h + 0.4, s, t.rot);
     if (t.inside) collide.push({ x: t.x, z: t.z, r: 0.24 * s, h: h + 1 });
     if (t.kind === 'round') {
-      for (let k = 0; k < 3; k++) {
-        const a = t.rot + k * 2.1, rr = k === 0 ? 0 : 0.7 * s;
-        const sc = (k === 0 ? 1.9 : 1.3) * s;
-        put(rounds, ri++, t.x + Math.cos(a) * rr, h + (k === 0 ? 1.0 : 0.3) * s, t.z + Math.sin(a) * rr, sc, sc * 0.9, sc, a, greens[(ti + k) % greens.length]);
+      for (let k = 0; k < 6; k++) {
+        const a = t.rot + k * 1.05, rr = k === 0 ? 0 : (0.75 + (k % 2) * 0.25) * s;
+        const sc = (k === 0 ? 1.6 : 1.05 + (k % 3) * 0.15) * s;
+        put(rounds, ri++, t.x + Math.cos(a) * rr, h + (k === 0 ? 1.1 : 0.35 + (k % 2) * 0.6) * s, t.z + Math.sin(a) * rr, sc, sc * 0.85, sc, a, greens[(ti + k) % greens.length]);
       }
     } else {
-      for (let k = 0; k < 3; k++) {
-        const w = (1.7 - k * 0.45) * s;
-        put(cones, ci++, t.x, h * 0.45 + k * 1.15 * s, t.z, w, 2.0 * s, w, t.rot + k, greens[(ti + k + 2) % greens.length] - 0x081008);
+      for (let k = 0; k < 5; k++) {
+        const w = (1.6 - k * 0.3) * s;
+        put(cones, ci++, t.x, h * 0.35 + k * 0.85 * s, t.z, w, 1.5 * s, w, t.rot + k, greens[(ti + k + 2) % greens.length] - 0x081008);
       }
     }
   }
   for (const bsh of bushes) {
-    for (let k = 0; k < 2; k++) {
-      const sc = (0.7 + k * 0.2) * bsh.s;
-      put(rounds, ri++, bsh.x + k * 0.5, 0.35 * bsh.s, bsh.z - k * 0.3, sc * 1.2, sc * 0.75, sc, bsh.rot + k, greens[(ri + k) % greens.length]);
+    for (let k = 0; k < 3; k++) {
+      const sc = (0.5 + k * 0.12) * bsh.s;
+      put(rounds, ri++, bsh.x + Math.cos(bsh.rot + k * 2) * 0.4, 0.3 * bsh.s, bsh.z + Math.sin(bsh.rot + k * 2) * 0.4, sc * 1.2, sc * 0.8, sc, bsh.rot + k, greens[(ri + k) % greens.length]);
     }
   }
   for (const im of [trunks, rounds, cones]) { im.instanceMatrix.needsUpdate = true; if (im.instanceColor) im.instanceColor.needsUpdate = true; scene.add(im); }
