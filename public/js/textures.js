@@ -83,7 +83,7 @@ function tex(kind) {
   if (cache[kind]) return cache[kind];
   const t = new THREE.CanvasTexture(MAKERS[kind]());
   t.wrapS = t.wrapT = THREE.RepeatWrapping; t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8;
-  t.magFilter = THREE.NearestFilter; t.minFilter = THREE.LinearMipmapLinearFilter;
+  t.magFilter = THREE.LinearFilter; t.minFilter = THREE.LinearMipmapLinearFilter;
   return (cache[kind] = t);
 }
 

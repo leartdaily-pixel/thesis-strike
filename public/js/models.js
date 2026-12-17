@@ -1,5 +1,9 @@
 // Procedural low-poly models: soldiers, weapons, crates, bomb, site markers.
 import * as THREE from 'three';
+import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
+// rounded, bevelled boxes everywhere: smoother, cleaner silhouettes
+const RB = new Map();
+function rbox(w, h, d) { const k = [w, h, d].map(v => v.toFixed(3)).join(); if (!RB.has(k)) RB.set(k, new RoundedBoxGeometry(w, h, d, 2, Math.min(w, h, d) * 0.28)); return RB.get(k); }
 
 const TEAM_STYLE = {
   T: { shirt: 0x9a7b4f, pants: 0x4a4436, vest: 0x5b4a32, head: 0x2b2b2b, band: 0xc0392b, skin: 0xc8a07a },
@@ -7,7 +11,7 @@ const TEAM_STYLE = {
 };
 
 const box = (w, h, d, color, rough = 0.9) => {
-  const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), new THREE.MeshStandardMaterial({ color, roughness: rough }));
+  const m = new THREE.Mesh(rbox(w, h, d), new THREE.MeshStandardMaterial({ color, roughness: rough }));
   m.castShadow = true;
   return m;
 };
@@ -32,7 +36,7 @@ function gmat(key) {
 function part(g, geo, mat, x, y, z, rx = 0, ry = 0, rz = 0) {
   const m = new THREE.Mesh(geo, gmat(mat)); m.position.set(x, y, z); m.rotation.set(rx, ry, rz); m.castShadow = true; g.add(m); return m;
 }
-const B = (g, w, h, d, mat, x, y, z, rx, ry, rz) => part(g, new THREE.BoxGeometry(w, h, d), mat, x, y, z, rx, ry, rz);
+const B = (g, w, h, d, mat, x, y, z, rx, ry, rz) => part(g, rbox(w, h, d), mat, x, y, z, rx, ry, rz);
 // cylinder along Z
 const C = (g, r, len, mat, x, y, z, seg = 10, r2) => part(g, new THREE.CylinderGeometry(r2 ?? r, r, len, seg), mat, x, y, z, Math.PI / 2);
 // magazine sub-group (animated during reload)
@@ -196,13 +200,13 @@ export function createSoldier(team) {
   const chest = box(0.44, 0.58, 0.26, s.shirt); chest.position.y = 0.3; torso.add(chest);
   const vest = box(0.47, 0.4, 0.3, s.vest); vest.position.y = 0.33; torso.add(vest);
   const head = new THREE.Group(); head.position.y = 0.72; torso.add(head);
-  const skull = box(0.22, 0.25, 0.24, s.skin); head.add(skull);
-  const helm = box(0.26, 0.12, 0.28, s.head); helm.position.y = 0.11; head.add(helm);
+  const skull = new THREE.Mesh(new THREE.SphereGeometry(0.125, 16, 12), new THREE.MeshStandardMaterial({ color: s.skin, roughness: 0.7 })); skull.scale.set(0.95, 1.05, 1); skull.castShadow = true; head.add(skull);
+  const helm = new THREE.Mesh(new THREE.SphereGeometry(0.145, 16, 10, 0, Math.PI * 2, 0, Math.PI / 2), new THREE.MeshStandardMaterial({ color: s.head, roughness: 0.55 })); helm.position.y = 0.03; helm.castShadow = true; head.add(helm);
   const visor = box(0.2, 0.05, 0.02, 0x111111, 0.2); visor.position.set(0, 0.03, -0.125); head.add(visor);
   const armL = new THREE.Group(), armR = new THREE.Group();
   armL.position.set(-0.29, 0.52, 0); armR.position.set(0.29, 0.52, 0);
   for (const arm of [armL, armR]) { const a = box(0.12, 0.55, 0.13, s.shirt); a.position.y = -0.25; arm.add(a); const band = box(0.13, 0.06, 0.14, s.band); band.position.y = -0.08; arm.add(band); torso.add(arm); }
-  armR.rotation.x = -1.2; armL.rotation.set(-1.3, 0, 0.5);
+  armR.rotation.x = 1.25; armL.rotation.set(1.4, 0, -0.45); // arms forward (model faces -Z)
   const gunHolder = new THREE.Group(); gunHolder.position.set(0.08, 0.32, -0.42); torso.add(gunHolder);
   const pack = box(0.3, 0.3, 0.14, 0x7a1f1f); pack.position.set(0, 0.35, 0.22); pack.visible = false; torso.add(pack);
   root.userData = { body, hips, torso, head, legL, legR, armL, armR, gunHolder, pack, gun: null, gunId: null, walk: 0 };

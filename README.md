@@ -31,6 +31,10 @@ Everyone opens the same address and the same **room code** (default `main`). Sha
 * **Always-on hosting:** push this folder to a GitHub repo and create a free *Web Service* on Render.com
   (it picks up `render.yaml`, which puts the server in Singapore), or any host that runs Node and allows WebSockets (Railway, Fly.io, a VPS).
 
+## Bots
+
+The first person in a room is the room owner. Press Esc and use **+ Bot T / + Bot CT** (and − to remove). Attacker bots head for a site and plant; defender bots hold the sites and defuse. They have human reaction times, short bursts and miss more on the move. Nav data: `data/nav.json` (rebuild with `node tools/build-nav.mjs` after changing the map).
+
 ## Rules
 
 * Warmup until each team has at least one player: free buys, instant respawn. Match starts 10 s later.

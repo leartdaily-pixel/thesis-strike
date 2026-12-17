@@ -7,6 +7,8 @@ import path from 'path';
 import { fileURLToPath } from 'url';
 import { GAME, WEAPONS, SHOP, MAP, PLAYER, NADES, inSite } from './shared/config.js';
 let nadeSeq = 1;
+import { loadWorld, botThink, makeBotSocket, botName, botHear, botFlash } from './bots.js';
+loadWorld().catch(e => console.error('bots disabled:', e.message));
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const PORT = process.env.PORT || 3000;
@@ -46,6 +48,15 @@ class Room {
 
   teamCount(t) { let n = 0; for (const p of this.players.values()) if (p.team === t) n++; return n; }
   broadcast(msg, except) { const s = JSON.stringify(msg); for (const p of this.players.values()) if (p !== except && p.ws.readyState === 1) p.ws.send(s); }
+  get ownerId() { for (const p of this.players.values()) if (!p.isBot) return p.id; return 0; }
+  activeSmokes(t) { const out = []; for (const n of (this.nades || new Map()).values()) if (n.type === 'smoke' && n.det && t - n.det < 17) out.push({ p: n.p }); return out; }
+  addBot(team) {
+    if (this.teamCount(team) >= GAME.maxPerTeam) return;
+    const b = this.addPlayer(makeBotSocket(), botName(this), team);
+    b.isBot = true; this.sendOwnerInfo();
+  }
+  removeBot(team) { const b = [...this.players.values()].reverse().find(p => p.isBot && (!team || p.team === team)); if (b) { this.removePlayer(b); this.sendOwnerInfo(); } }
+  sendOwnerInfo() { this.broadcast({ type: 'owner', id: this.ownerId }); }
   send(p, msg) { if (p.ws.readyState === 1) p.ws.send(JSON.stringify(msg)); }
   chat(text) { this.broadcast({ type: 'chat', from: '', text }); }
 
@@ -67,6 +78,7 @@ class Room {
     if (carry) { p.money = carry.money; p.kills = carry.kills; p.deaths = carry.deaths; }
     this.players.set(p.id, p);
     this.send(p, { type: 'welcome', id: p.id, room: this.id });
+    setTimeout(() => this.sendOwnerInfo(), 50);
     this.setTeam(p, want);
     this.chat(`${p.name} joined`);
     return p;
@@ -92,6 +104,8 @@ class Room {
     if (this.bomb && this.bomb.carrier === p.id) this.dropBomb(p);
     this.players.delete(p.id);
     if (!quiet) this.chat(`${p.name} left`);
+    if (![...this.players.values()].some(p => !p.isBot)) { for (const b of [...this.players.values()]) this.players.delete(b.id); }
+    this.sendOwnerInfo();
     if (this.players.size === 0) { clearInterval(this.interval); rooms.delete(this.id); return; }
     this.checkRoundEnd();
     this.checkStart();
@@ -257,6 +271,7 @@ class Room {
         if (t - (p.lastShot[m.w] || 0) < w.rate * 0.75) return;
         p.lastShot[m.w] = t;
         this.broadcast({ type: 'shot', id: p.id, w: m.w, o: m.o, e: m.e }, p);
+        botHear(this, p.pos, p);
         const hits = Array.isArray(m.hits) ? m.hits.slice(0, w.pellets || 1) : [];
         for (const h of hits) {
           const v = this.players.get(h.id);
@@ -272,8 +287,9 @@ class Room {
         break;
       }
       case 'buy': {
-        if (!p.alive || p.team === 'SPEC') return;
-        const canBuy = this.phase === 'warmup' || (['freeze', 'live'].includes(this.phase) && now() - this.roundStart < GAME.buyTime);
+        if (p.team === 'SPEC') return;
+        if (!p.alive) return this.send(p, { type: 'info', text: 'You can only buy while alive' });
+        const canBuy = this.phase === 'warmup' || this.phase === 'over' || (['freeze', 'live'].includes(this.phase) && now() - this.roundStart < GAME.buyTime);
         if (!canBuy) return this.send(p, { type: 'info', text: 'Buy time is over' });
         const item = SHOP.find(s => s.id === m.item); if (!item) return;
         if (item.team && item.team !== p.team) return;
@@ -309,7 +325,8 @@ class Room {
       case 'nadeDet': {
         const n = this.nades?.get(m.id);
         if (!n || n.owner !== p.id || n.done || !Array.isArray(m.p)) return;
-        n.done = true;
+        n.done = true; n.det = now(); n.p = m.p;
+        if (n.type === 'flash') botFlash(this, m.p);
         this.broadcast({ type: 'nadeDet', id: m.id, w: n.type, p: m.p });
         if (n.type === 'he' && Array.isArray(m.hits)) {
           const w = WEAPONS.he;
@@ -324,6 +341,8 @@ class Room {
         setTimeout(() => this.nades?.delete(m.id), 30000);
         break;
       }
+      case 'addBot': if (p.id === this.ownerId) this.addBot(m.team === 'CT' ? 'CT' : 'T'); break;
+      case 'removeBot': if (p.id === this.ownerId) this.removeBot(m.team); break;
       case 'team': this.setTeam(p, m.team === 'T' || m.team === 'CT' ? m.team : 'SPEC'); break;
       case 'drop': if (this.bomb?.carrier === p.id) this.dropBomb(p); break;
       case 'plantStart': {
@@ -363,6 +382,9 @@ class Room {
     else if (this.phase === 'over' && t >= this.phaseEnd) this.startRound();
     else if (this.phase === 'matchover' && t >= this.phaseEnd) { this.chat('New match starting!'); this.phase = 'warmup'; this.warmupEnd = 0; this.checkStart(); if (this.phase === 'warmup' && this.warmupEnd) this.warmupEnd = now() + 3; }
 
+    // bots
+    const dtb = 1 / GAME.tickRate;
+    for (const p of this.players.values()) if (p.isBot) { try { botThink(this, p, dtb, t); } catch (e) { console.error('bot', e); } }
     // planting
     for (const p of this.players.values()) {
       if (p.plantStart && t - p.plantStart >= GAME.plantTime) {
@@ -401,12 +423,12 @@ class Room {
     // snapshot
     const players = [];
     for (const p of this.players.values()) {
-      players.push({ id: p.id, n: p.name, t: p.team, a: p.alive ? 1 : 0, p: p.pos.map(v => Math.round(v * 100) / 100), y: Math.round(p.yaw * 1000) / 1000, x: Math.round(p.pitch * 1000) / 1000, c: p.crouch ? 1 : 0, w: p.weapon, mv: p.moving ? 1 : 0, wk: p.walk ? 1 : 0, rl: p.reloading ? 1 : 0, k: p.kills, d: p.deaths, pl: p.plantStart ? 1 : 0, df: p.defuseStart ? 1 : 0, bm: this.bomb?.carrier === p.id ? 1 : 0, $: p.money });
+      players.push({ id: p.id, n: p.name, t: p.team, a: p.alive ? 1 : 0, p: p.pos.map(v => Math.round(v * 100) / 100), y: Math.round(p.yaw * 1000) / 1000, x: Math.round(p.pitch * 1000) / 1000, c: p.crouch ? 1 : 0, w: p.weapon, mv: p.moving ? 1 : 0, wk: p.walk ? 1 : 0, rl: p.reloading ? 1 : 0, bt: p.isBot ? 1 : 0, k: p.kills, d: p.deaths, pl: p.plantStart ? 1 : 0, df: p.defuseStart ? 1 : 0, bm: this.bomb?.carrier === p.id ? 1 : 0, $: p.money });
     }
     let timeLeft = 0;
     if (this.phase === 'warmup') timeLeft = this.warmupEnd ? this.warmupEnd - t : 0;
     else timeLeft = Math.max(0, this.phaseEnd - t);
-    const snap = JSON.stringify({ type: 'snap', ph: this.phase, tl: Math.round(timeLeft * 10) / 10, sc: this.score, r: this.round, bt: Math.max(0, GAME.buyTime - (t - this.roundStart)), bomb: this.bomb ? { s: this.bomb.state, c: this.bomb.carrier, p: this.bomb.pos, site: this.bomb.site } : null, pl: players });
+    const snap = JSON.stringify({ type: 'snap', ts: Math.round(performance.now()), ph: this.phase, tl: Math.round(timeLeft * 10) / 10, sc: this.score, r: this.round, bt: Math.max(0, GAME.buyTime - (t - this.roundStart)), bomb: this.bomb ? { s: this.bomb.state, c: this.bomb.carrier, p: this.bomb.pos, site: this.bomb.site } : null, pl: players });
     for (const p of this.players.values()) if (p.ws.readyState === 1) p.ws.send(snap);
   }
 }

@@ -1,5 +1,5 @@
 // Synthesised sound effects (no audio files needed).
-let ctx = null, master = null, noiseBuf = null;
+let ctx = null, master = null, noiseBuf = null, reverb = null, reverbIn = null;
 export let listenerReady = false;
 
 export function initAudio() {
@@ -7,7 +7,16 @@ export function initAudio() {
   ctx = new (window.AudioContext || window.webkitAudioContext)();
   master = ctx.createGain();
   master.gain.value = +(localStorage.getItem('vol') ?? 0.6);
-  master.connect(ctx.destination);
+  // bus: everything -> compressor -> speakers; plus a reverb send for a sense of space
+  const comp = ctx.createDynamicsCompressor();
+  comp.threshold.value = -14; comp.knee.value = 8; comp.ratio.value = 5; comp.attack.value = 0.002; comp.release.value = 0.18;
+  master.connect(comp); comp.connect(ctx.destination);
+  reverb = ctx.createConvolver();
+  const len = ctx.sampleRate * 1.6, ir = ctx.createBuffer(2, len, ctx.sampleRate);
+  for (let ch = 0; ch < 2; ch++) { const d = ir.getChannelData(ch); for (let i = 0; i < len; i++) d[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / len, 3.2) * (i < 400 ? i / 400 : 1); }
+  reverb.buffer = ir;
+  reverbIn = ctx.createGain(); reverbIn.gain.value = 0.28;
+  reverbIn.connect(reverb); reverb.connect(master);
   noiseBuf = ctx.createBuffer(1, ctx.sampleRate * 1.5, ctx.sampleRate);
   const d = noiseBuf.getChannelData(0);
   for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
@@ -31,7 +40,7 @@ function out(pos) {
   p.panningModel = 'HRTF'; p.distanceModel = 'inverse'; p.refDistance = 4; p.maxDistance = 300; p.rolloffFactor = 1.1;
   if (p.positionX) { p.positionX.value = pos[0]; p.positionY.value = pos[1]; p.positionZ.value = pos[2]; }
   else p.setPosition(pos[0], pos[1], pos[2]);
-  p.connect(master);
+  p.connect(master); p.connect(reverbIn);
   return p;
 }
 
@@ -65,13 +74,17 @@ export function play(name, pos = null, opts = {}) {
   switch (name) {
     case 'shot': {
       const g = GUN[opts.w] || GUN.pistol;
-      noise(o, t, g.d, { freq: g.f, freqEnd: 300, gain: g.g, q: 0.5 });
-      tone(o, t, g.d * 0.6, { freq: g.b, freqEnd: 40, type: 'triangle', gain: g.g * 0.7 });
+      const dest = pos ? o : (() => { const d = ctx.createGain(); d.connect(master); d.connect(reverbIn); return d; })();
+      noise(dest, t, 0.012, { type: 'highpass', freq: 3500, gain: g.g * 1.1, attack: 0.0005 });           // crack
+      noise(dest, t, g.d, { freq: g.f, freqEnd: 260, gain: g.g, q: 0.6, attack: 0.001 });                    // body
+      tone(dest, t, g.d * 0.7, { freq: g.b, freqEnd: 35, type: 'sine', gain: g.g * 0.9, attack: 0.001 });   // thump
+      noise(dest, t + 0.02, g.d * 2.2, { type: 'bandpass', freq: 700, freqEnd: 180, q: 0.8, gain: g.g * 0.25 }); // tail
+      if (!pos) noise(dest, t + 0.03, 0.05, { type: 'bandpass', freq: 4200, q: 4, gain: 0.12 });            // mechanism
       if (opts.w === 'sniper') noise(o, t + 0.05, 1.2, { freq: 600, freqEnd: 100, gain: 0.25 });
       break;
     }
     case 'knife': noise(o, t, 0.12, { type: 'bandpass', freq: 3000, freqEnd: 1200, q: 2, gain: 0.4 }); break;
-    case 'step': noise(o, t, 0.09, { freq: 500 + Math.random() * 200, gain: opts.g ?? 0.35, q: 1 }); break;
+    case 'step': { const g = opts.g ?? 0.35; noise(o, t, 0.05, { freq: 900 + Math.random() * 300, gain: g, q: 1.2 }); noise(o, t + 0.045, 0.07, { type: 'bandpass', freq: 380 + Math.random() * 120, gain: g * 0.9, q: 1.5 }); noise(o, t, 0.03, { type: 'highpass', freq: 4000, gain: g * 0.25 }); break; }
     case 'land': noise(o, t, 0.15, { freq: 300, gain: 0.5 }); break;
     case 'reload': // remote players
       noise(o, t + 0.3, 0.07, { type: 'bandpass', freq: 1700, q: 5, gain: 0.3 });

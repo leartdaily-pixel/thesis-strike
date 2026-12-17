@@ -46,7 +46,7 @@
     <div class="settings">
       <label>Mouse sensitivity <input id="sens" type="range" min="0.2" max="4" step="0.05"></label>
       <label>Volume <input id="vol" type="range" min="0" max="1" step="0.05"></label>
-      <label class="chk"><input id="shadows" type="checkbox"> Shadows</label>
+      <label>Graphics <select id="quality"><option value="low">Low (fastest)</option><option value="medium">Medium</option><option value="high">High</option></select></label>
     </div>
   </div>
 </div>
@@ -61,6 +61,9 @@
       <label>Mouse sensitivity <input id="sens2" type="range" min="0.2" max="4" step="0.05"></label>
       <label>Volume <input id="vol2" type="range" min="0" max="1" step="0.05"></label>
     </div>
+    <div id="botPanel" class="hidden"><h3>Bots (room owner)</h3>
+      <div class="teams"><button class="team t" data-bot="add" data-team="T">+ Bot T</button><button class="team ct" data-bot="add" data-team="CT">+ Bot CT</button></div>
+      <div class="teams"><button class="team auto" data-bot="remove" data-team="T">− Bot T</button><button class="team auto" data-bot="remove" data-team="CT">− Bot CT</button></div></div>
     <p class="hint">Invite friends: share <b id="inviteUrl"></b></p>
   </div>
 </div>

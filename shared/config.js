@@ -3,7 +3,7 @@ export const GAME = {
   maxPerTeam: 5,
   roundsToWin: 8,          // first team to 8 rounds wins the match
   freezeTime: 6,           // can't move at round start (buy time)
-  buyTime: 20,             // buy menu open this long after round start
+  buyTime: 30,             // buy menu open this long after round start
   roundTime: 115,          // 1:55
   bombTime: 40,
   plantTime: 3.2,

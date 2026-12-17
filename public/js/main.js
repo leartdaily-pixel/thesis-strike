@@ -1,6 +1,10 @@
 // Thesis Strike: browser client.
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
+import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
+import { GTAOPass } from 'three/addons/postprocessing/GTAOPass.js';
+import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { MeshBVH, acceleratedRaycast } from 'three-mesh-bvh';
@@ -20,8 +24,9 @@ const nowS = () => performance.now() / 1000;
 const settings = {
   sens: +(localStorage.getItem('sens') ?? 1),
   vol: +(localStorage.getItem('vol') ?? 0.6),
-  shadows: (localStorage.getItem('shadows') ?? '1') === '1',
+  quality: localStorage.getItem('quality') || 'medium',
 };
+settings.shadows = settings.quality !== 'low';
 for (const [a, b] of [['sens', 'sens2'], ['vol', 'vol2']]) {
   for (const id of [a, b]) {
     $(id).value = settings[a];
@@ -32,8 +37,8 @@ for (const [a, b] of [['sens', 'sens2'], ['vol', 'vol2']]) {
     });
   }
 }
-$('shadows').checked = settings.shadows;
-$('shadows').addEventListener('change', e => { settings.shadows = e.target.checked; localStorage.setItem('shadows', settings.shadows ? '1' : '0'); renderer.shadowMap.enabled = settings.shadows; sun.castShadow = settings.shadows; scene.traverse(o => { if (o.material) o.material.needsUpdate = true; }); });
+$('quality').value = settings.quality;
+$('quality').addEventListener('change', e => { localStorage.setItem('quality', e.target.value); location.reload(); });
 $('name').value = localStorage.getItem('name') || '';
 const urlRoom = new URLSearchParams(location.search).get('room');
 $('room').value = urlRoom || localStorage.getItem('room') || '';
@@ -41,7 +46,7 @@ $('room').value = urlRoom || localStorage.getItem('room') || '';
 // ---------------------------------------------------------------- renderer / scene
 const canvas = $('c');
 const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
-renderer.setPixelRatio(Math.min(devicePixelRatio, 1.25));
+renderer.setPixelRatio(settings.quality === 'low' ? 0.75 : settings.quality === 'high' ? Math.min(devicePixelRatio, 1.5) : 1);
 renderer.setSize(innerWidth, innerHeight);
 renderer.outputColorSpace = THREE.SRGBColorSpace;
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
@@ -63,7 +68,7 @@ const hemi = new THREE.HemisphereLight(0xcfe3ff, 0x6c7a4a, 1.25); scene.add(hemi
 const sun = new THREE.DirectionalLight(0xffe9c8, 2.8);
 sun.position.set(-40, 80, 30); sun.target.position.set(-20, 0, -8);
 sun.castShadow = settings.shadows;
-sun.shadow.mapSize.set(2048, 2048);
+sun.shadow.mapSize.setScalar(settings.quality === 'high' ? 2048 : 1024);
 Object.assign(sun.shadow.camera, { left: -75, right: 75, top: 75, bottom: -75, near: 10, far: 220 });
 sun.shadow.bias = -0.0004; sun.shadow.normalBias = 0.04;
 scene.add(sun, sun.target);
@@ -276,6 +281,7 @@ document.addEventListener('pointerlockchange', () => {
   }
 });
 $('resume').onclick = () => { $('pause').classList.add('hidden'); menuOpen = false; lock(); };
+for (const b of document.querySelectorAll('#botPanel button')) b.onclick = () => send({ type: b.dataset.bot === 'add' ? 'addBot' : 'removeBot', team: b.dataset.team });
 $('pauseTeam').onclick = () => { $('pause').classList.add('hidden'); openTeamMenu(); };
 
 function openChat() { chatOpen = true; $('chat').classList.add('open'); $('chatInput').classList.remove('hidden'); $('chatInput').value = ''; setTimeout(() => $('chatInput').focus(), 0); for (const k in keys) keys[k] = false; }
@@ -284,7 +290,7 @@ function openTeamMenu() { menuOpen = true; document.exitPointerLock(); $('teamMe
 for (const b of document.querySelectorAll('#teamMenu button')) b.onclick = () => { send({ type: 'team', team: b.dataset.team }); $('teamMenu').classList.add('hidden'); menuOpen = false; lock(); };
 
 // ---------------------------------------------------------------- buy menu
-function canBuyNow() { return me.alive && (game.phase === 'warmup' || (['freeze', 'live'].includes(game.phase) && game.buyLeft > 0)); }
+function canBuyNow() { return me.alive && (game.phase === 'warmup' || game.phase === 'over' || (['freeze', 'live'].includes(game.phase) && game.buyLeft > 0)); }
 function openBuy() {
   if (!canBuyNow()) { showInfo(me.alive ? 'Buy time is over' : 'You can only buy while alive'); return; }
   buyOpen = true; menuOpen = true; document.exitPointerLock(); renderBuy(); $('buy').classList.remove('hidden');
@@ -648,7 +654,7 @@ function getRemote(s) {
   return r;
 }
 function interpRemotes(dt) {
-  const rt = performance.now() - 110;
+  const rt = performance.now() - 130;
   for (const r of remotes.values()) {
     const b = r.buf; if (!b.length) continue;
     while (b.length > 2 && b[1].t <= rt) b.shift();
@@ -721,10 +727,15 @@ function connect(team) {
   ws.onmessage = e => onMsg(JSON.parse(e.data));
 }
 setInterval(() => send({ type: 'ping', t: performance.now() }), 2000);
+setInterval(() => {
+  if (!me.alive) return;
+  send({ type: 'state', p: r2(me.pos), yaw: +me.yaw.toFixed(3), pitch: +me.pitch.toFixed(3), c: me.crouch ? 1 : 0, w: me.weapon, mv: Math.hypot(me.vel.x, me.vel.z) > 0.5 ? 1 : 0, wk: (keys.ShiftLeft || keys.ShiftRight) ? 1 : 0, rl: me.reloadEnd ? 1 : 0 });
+}, 1000 / GAME.tickRate);
 
 function onMsg(m) {
   switch (m.type) {
     case 'welcome': me.id = m.id; break;
+    case 'owner': $('botPanel').classList.toggle('hidden', m.id !== me.id); break;
     case 'full': alert('Room is full'); break;
     case 'private':
       me.team = m.team; me.money = m.money; me.inv = m.inv; me.hp = m.hp; me.armor = m.armor; me.bomb = m.bomb;
@@ -813,8 +824,11 @@ function onMsg(m) {
     case 'nadeDet': detonateNade(m.id, new V3(...m.p), m.w); break;
   }
 }
+let clockOff = null;
 function onSnap(m) {
-  const t = performance.now();
+  const now = performance.now();
+  if (m.ts != null) { const o = now - m.ts; clockOff = clockOff == null || o < clockOff ? o : clockOff + (o - clockOff) * 0.02; }
+  const t = m.ts != null ? m.ts + clockOff : now;
   game.phase = m.ph; game.tl = m.tl; game.tlAt = nowS(); game.score = m.sc; game.round = m.r; game.bomb = m.bomb; game.players = m.pl; game.buyLeft = m.bt;
   const seen = new Set();
   for (const s of m.pl) {
@@ -825,11 +839,6 @@ function onSnap(m) {
     if (r.buf.length > 30) r.buf.shift();
   }
   for (const [id, r] of remotes) if (!seen.has(id)) { scene.remove(r.model); remotes.delete(id); }
-  // send our state
-  if (me.alive && t - lastStateSend > 1000 / GAME.tickRate - 2) {
-    lastStateSend = t;
-    send({ type: 'state', p: r2(me.pos), yaw: +me.yaw.toFixed(3), pitch: +me.pitch.toFixed(3), c: me.crouch ? 1 : 0, w: me.weapon, mv: Math.hypot(me.vel.x, me.vel.z) > 0.5 ? 1 : 0, wk: (keys.ShiftLeft || keys.ShiftRight) ? 1 : 0, rl: me.reloadEnd ? 1 : 0 });
-  }
 }
 const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 function addChat(from, text, team) {
@@ -1188,6 +1197,19 @@ function smokeBlocks(a, b) {
 }
 
 // ---------------------------------------------------------------- main loop
+let hudT = 0;
+// ambient occlusion (contact shadows in corners) on Medium/High
+let composer = null;
+if (settings.quality !== 'low') {
+  composer = new EffectComposer(renderer);
+  composer.addPass(new RenderPass(scene, camera));
+  const ao = new GTAOPass(scene, camera, innerWidth, innerHeight);
+  ao.updateGtaoMaterial({ radius: 0.6, distanceFallOff: 1, thickness: 1, scale: 1.2, samples: settings.quality === 'high' ? 16 : 8 });
+  ao.blendIntensity = 0.85;
+  composer.addPass(ao);
+  composer.addPass(new OutputPass());
+  addEventListener('resize', () => composer.setSize(innerWidth, innerHeight));
+}
 let last = performance.now(), fps = 0, frames = 0, fpsT = 0;
 function loop() {
   requestAnimationFrame(loop);
@@ -1209,10 +1231,9 @@ function loop() {
   for (const c of corpses) { if (c.userData.fall < 1) { c.userData.fall = Math.min(1, c.userData.fall + dt * 3); c.rotation.x = -c.userData.fall * Math.PI / 2; c.position.y = c.position.y; } }
   flashLight.intensity = Math.max(0, flashLight.intensity - dt * 120);
   flashLight.position.copy(camera.position);
-  updateHUD();
-  drawRadar();
+  hudT -= dt; if (hudT <= 0) { hudT = 0.1; updateHUD(); drawRadar(); }
   renderer.clear();
-  renderer.render(scene, camera);
+  if (composer) composer.render(); else renderer.render(scene, camera);
   renderer.clearDepth();
   renderer.render(viewScene, viewCam);
 }
